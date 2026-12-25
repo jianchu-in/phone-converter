@@ -587,4 +587,30 @@ async function ephoneToFloat(buffer, options) {
     ],
   };
 }
-typeof self<"u"&&(self.onmessage=async({data:t})=>{try{let r,e;if(t.direction==="toNuojiji"){r=await ao(t.buffer,t.options);e=`nuojiji-backup-converted-${new Date().toISOString().slice(0,10)}.gz`}else if(t.direction==="ephoneToFloat"){r=await ephoneToFloat(t.buffer,t.options);e=`float-backup-from-ephone-${new Date().toISOString().slice(0,10)}.zip`}else{r=await ro(t.buffer,t.options);e=`float-backup-converted-${new Date().toISOString().slice(0,10)}.zip`}postMessage({type:"done",buffer:r.out,report:r.report,filename:e},[r.out])}catch(r){postMessage({type:"error",message:r instanceof Error?r.message:String(r)})}})})();
+if (typeof self !== "undefined") self.onmessage = async ({data}) => {
+  try {
+    const { direction, buffer, options } = data;
+    let result, name, extension = "zip";
+    if (direction === "floatToSully" || direction === "sullyToFloat") {
+      const { convertSully } = await import("./sully.mjs?v=8");
+      result = await convertSully(data, { Zip: Vr, progress: It, kv: We, store: zt, db: Ee, module: se, portable: ephonePortableMedia });
+      if (result.names) return postMessage({type: "spaces", names: result.names});
+      name = direction === "floatToSully" ? "SullyOS-from-Float" : "Float-from-SullyOS";
+    } else if (direction === "toNuojiji") {
+      result = await ao(buffer, options);
+      name = "nuojiji-backup-converted";
+      extension = "gz";
+    } else if (direction === "ephoneToFloat") {
+      result = await ephoneToFloat(buffer, options);
+      name = "float-backup-from-ephone";
+    } else if (direction === "toFloat") {
+      result = await ro(buffer, options);
+      name = "float-backup-converted";
+    } else throw new Error("请选择转换方向");
+    const filename = name + "-" + new Date().toISOString().slice(0,10) + "." + extension;
+    postMessage({type: "done", buffer: result.out, report: result.report, filename}, [result.out]);
+  } catch (error) {
+    postMessage({type: "error", message: error instanceof Error ? error.message : "文件无法转换"});
+  }
+};
+})();

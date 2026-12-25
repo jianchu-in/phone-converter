@@ -1,12 +1,16 @@
 document.querySelector("#app").innerHTML = `
   <section class="shell">
     <header>
-      <span class="eyebrow">LOCAL · PRIVATE · OFFLINE · V7</span>
-      <h1>手机备份 → Float 转换器</h1>
-      <p>支持糯叽机、ePhone / 兔K机 / 330 互通备份，并保留 Float → 糯叽机。</p>
+      <span class="eyebrow">LOCAL · PRIVATE · OFFLINE · V8</span>
+      <h1>小手机搬家转换器</h1>
+      <p>选择搬家方向。文件只在本机转换，请保留原备份。</p>
     </header>
 
     <div class="card">
+      <div class="direction sully">
+        <button class="dir" data-dir="floatToSully">Float → 糯米机 SullyOS</button>
+        <button class="dir" data-dir="sullyToFloat">糯米机 SullyOS → Float</button>
+      </div>
       <div class="direction">
         <button class="dir active" data-dir="toFloat">糯叽机 → Float</button>
         <button class="dir" data-dir="ephoneToFloat">ePhone / 兔K机 / 330 → Float</button>
@@ -19,6 +23,8 @@ document.querySelector("#app").innerHTML = `
         <span id="fileName">选择文件后自动判断大小并给出清理建议</span>
       </label>
 
+      <p id="sullyNotice" hidden>迁移角色、人设、私聊、群聊、记忆文字、世界书、剧情正文和朋友圈。仅支持部分图片，语音保留可用文字。请先备份目标端，在空白环境试导，恢复可能覆盖已有数据。</p>
+      <label id="spacePicker" hidden>选择要迁移的空间或账号 <select id="space"></select></label>
       <aside id="sizeAdvice" class="advice" hidden></aside>
 
       <div class="grid">
@@ -59,6 +65,12 @@ const storyMode = $("#storyMode");
 
 let selectedFile = null;
 let direction = "toFloat";
+const isSully = () => direction === "floatToSully" || direction === "sullyToFloat";
+function busy(value) {
+  document.querySelectorAll(".dir, #file, #space, .grid select, .checks input").forEach(el => el.disabled = value);
+  convertButton.disabled = value || !selectedFile;
+  if (!value) storyMode.disabled = direction === "ephoneToFloat";
+}
 
 function setStoryOptions(mode) {
   if (mode === "ephoneToFloat") {
@@ -76,6 +88,11 @@ function switchDirection(nextDirection) {
     button.classList.toggle("active", button.dataset.dir === nextDirection);
   });
 
+  const sully = isSully();
+  $("#sullyNotice").hidden = !sully;
+  $("#spacePicker").hidden = true;
+  $(".grid").hidden = sully;
+  $(".checks").hidden = sully;
   const isNuojijiSource = nextDirection === "toFloat";
   const isEphoneSource = nextDirection === "ephoneToFloat";
   $("#pickTitle").textContent = isNuojijiSource
@@ -98,6 +115,12 @@ function switchDirection(nextDirection) {
     : isEphoneSource
       ? ".json,application/json,text/json"
       : ".zip,application/zip";
+  if (sully) {
+    const fromFloat = direction === "floatToSully";
+    $("#pickTitle").textContent = fromFloat ? "选择 Float 常规或合并备份 .zip" : "选择糯米机整合或文字备份 .zip / .json";
+    fileInput.accept = fromFloat ? ".zip,application/zip" : ".zip,.json,application/zip,application/json";
+    $("#footerText").textContent = "糯米机 SullyOS 与糯叽机 .gz 是不同格式。双向转换均排除 API 配置和密钥。";
+  }
   setStoryOptions(nextDirection);
 
   selectedFile = null;
@@ -115,6 +138,7 @@ document.querySelectorAll(".dir").forEach(button => {
 });
 
 fileInput.addEventListener("change", () => {
+  $("#spacePicker").hidden = true;
   selectedFile = fileInput.files?.[0] || null;
   convertButton.disabled = !selectedFile;
   if (!selectedFile) return;
@@ -124,7 +148,11 @@ fileInput.addEventListener("change", () => {
   advice.hidden = false;
   advice.className = `advice ${sizeMb >= 100 ? "warn" : "ok"}`;
 
-  if (direction === "ephoneToFloat") {
+  if (isSully()) {
+    advice.textContent = sizeMb >= 100
+      ? "文件较大，手机可能内存不足。建议用电脑或先导出文字备份。"
+      : "转换后请核对下方的数量和缺失提示。源文件不会被修改。";
+  } else if (direction === "ephoneToFloat") {
     advice.textContent = sizeMb >= 100
       ? `大文件模式（${sizeMb.toFixed(1)} MB）：建议使用电脑 Chrome/Edge。转换器只输出角色、私聊/群聊、世界书、用户信息、空间动态和 API 设置；贴纸库、外观、钱包、游戏、阅读等大区不会写入 Float。`
       : "已识别为 ePhone Legacy JSON。兔K机、330 等互通版本会按同名核心数据表自动匹配，缺失模块将安全跳过。";
@@ -146,19 +174,33 @@ convertButton.addEventListener("click", async () => {
 
 是否继续转换？`)) return;
 
-  convertButton.disabled = true;
+  busy(true);
   progress.hidden = false;
   bar.style.width = "3%";
   log.textContent = direction === "ephoneToFloat"
     ? "正在读取并识别 ePhone 互通备份…"
     : "正在读取并识别备份…";
 
-  const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
+  let worker;
+  try {
+    worker = new Worker(new URL("./worker.js?v=8", import.meta.url), { type: "module" });
+  } catch {
+    busy(false);
+    log.textContent = "转换线程未启动，请通过网站打开转换器。";
+    return;
+  }
 
   worker.onmessage = ({ data }) => {
     if (data.type === "progress") {
       bar.style.width = `${data.percent}%`;
       log.textContent = data.message;
+    }
+    if (data.type === "spaces") {
+      $("#space").replaceChildren(...data.names.map((name, i) => new Option(name, String(i))));
+      $("#spacePicker").hidden = false;
+      log.textContent = "请选择一个空间或账号，再点开始转换。Float 仅按账号筛选聊天和动态，其他资料为共享。";
+      busy(false);
+      worker.terminate();
     }
     if (data.type === "done") {
       const blob = new Blob([data.buffer], {
@@ -171,23 +213,27 @@ convertButton.addEventListener("click", async () => {
       setTimeout(() => URL.revokeObjectURL(link.href), 30000);
       bar.style.width = "100%";
       log.textContent = data.report.join("\n");
-      convertButton.disabled = false;
+      busy(false);
       worker.terminate();
     }
     if (data.type === "error") {
       log.textContent = `转换失败：${data.message || "后台转换线程异常，请尝试电脑浏览器并刷新后重试"}`;
-      convertButton.disabled = false;
+      busy(false);
       worker.terminate();
     }
   };
 
   worker.onerror = event => {
     log.textContent = `转换失败：${event.message || "Worker 未能启动或浏览器内存不足"}`;
-    convertButton.disabled = false;
+    busy(false);
     worker.terminate();
   };
 
   try {
+    if (isSully()) {
+      worker.postMessage({ file: selectedFile, direction, space: $("#spacePicker").hidden ? null : Number($("#space").value) });
+      return;
+    }
     const buffer = await selectedFile.arrayBuffer();
     worker.postMessage({
       buffer,
@@ -202,9 +248,9 @@ convertButton.addEventListener("click", async () => {
     }, [buffer]);
   } catch (error) {
     log.textContent = `转换失败：${error instanceof Error ? error.message : String(error)}`;
-    convertButton.disabled = false;
+    busy(false);
     worker.terminate();
   }
 });
 
-setStoryOptions(direction);
+switchDirection("floatToSully");
