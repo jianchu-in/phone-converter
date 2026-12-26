@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "小手机工具箱",
+  "short_name": "小手机工具箱",
+  "description": "在本机转换小手机备份",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#fff9ef",
+  "background_color": "#fff9ef",
+  "icons": [
+    {"src":"./icon-192.png","sizes":"192x192","type":"image/png"},
+    {"src":"./icon-512.png","sizes":"512x512","type":"image/png"}
+  ]
+}
