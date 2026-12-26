@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>末末 · 站长管理</title>
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./admin.js"></script>
+  </head>
+  <body>
+    <main>
+      <h2>yumo站 · 反馈管理</h2>
+      <form id="login">
+        <input required type="password" placeholder="站长管理密码" /><button class="primary">登录</button>
+      </form>
+      <p role="status"></p>
+      <section hidden>
+        <div class="actions">
+          <button id="logout">退出</button><button id="export">导出清单</button
+          ><button id="refresh">刷新</button>
+        </div>
+        <input type="search" placeholder="搜索描述或联系方式" /><select></select>
+        <div id="list"></div>
+      </section>
+    </main>
+  </body>
+</html>

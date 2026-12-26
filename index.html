@@ -1,94 +1,74 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#fff9ef">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="小手机工具箱">
-  <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="icon" href="./icon-192.png">
-  <link rel="apple-touch-icon" href="./icon-180.png">
-  <title>备份搬家 · 小手机工具箱</title>
-  <link rel="stylesheet" href="./style.css?v=9">
-  <script type="module" src="./main.js?v=9"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ecf6ff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="yumo站">
+<meta name="referrer" content="no-referrer">
+<title>yumo站 2.0 · 小手机搬家</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-180.png?v=20">
+<link rel="icon" href="./icon-192.png?v=20">
+<link rel="stylesheet" href="./style.css?v=20">
+<script type="module" src="./main.js?v=20"></script>
 </head>
 <body>
-<main class="shell">
-  <header>
-    <div class="brand"><img src="./icon-192.png" width="34" height="34" alt="">小手机工具箱</div>
-    <button id="install"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="5"/><path d="M8.5 12h7M12 8.5v7"/></svg>添加到主屏幕</button>
-  </header>
-  <section class="hero">
-    <div>
-      <span class="kicker">BACKUP &amp; MOVE</span>
-      <h1>备份搬家<span>.</span></h1>
-      <p>换个小手机，带上旧回忆。</p>
-    </div>
-    <img class="mascot" src="./move.svg" width="190" height="162" alt="">
-  </section>
-  <section class="ticket" aria-label="备份转换器">
-    <div class="heading">
-      <h2>搬家方向</h2>
-      <button id="choose" aria-haspopup="dialog">更换<svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
-    </div>
-    <div class="pair">
-      <button class="end" id="source" aria-haspopup="dialog"></button>
-      <button id="swap" aria-label="互换搬家方向"><svg viewBox="0 0 24 24"><path d="M3 8h17l-4-4M21 16H4l4 4"/></svg></button>
-      <button class="end" id="target" aria-haspopup="dialog"></button>
-    </div>
-    <div class="seam"></div>
-    <div class="heading">
-      <h2>选择备份</h2>
-      <button id="help" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.6 2.6 0 1 1 4.2 2c-.9.6-1.7 1-1.7 2.2M12 16h.01"/></svg>哪些能搬？</button>
-    </div>
-    <label class="drop">
-      <input id="file" type="file">
-      <svg class="folder" viewBox="0 0 66 54" aria-hidden="true">
-        <path fill="#ffb373" stroke="#ed824d" d="M5 43V12q0-6 6-6h13l6 6h22q6 0 6 6v25z"/>
-        <rect fill="#fff" stroke="#ffd2ac" x="13" y="13" width="38" height="31" rx="3" transform="rotate(-7 32 30)"/>
-        <path stroke="#ffad81" d="m18 20 16-2m-16 7 24-3"/>
-        <path fill="#ff795b" stroke="#f0684b" d="M5 42 10 25q1-4 6-4h41q6 0 4 6l-5 17q-1 4-6 4H11q-7 0-6-6Z"/>
-        <path stroke="white" stroke-width="3" d="M28 34h11m-5.5-5.5v11"/>
-      </svg>
-      <strong id="pickTitle"></strong>
-      <span id="fileName"></span>
-    </label>
-    <label id="spacePicker" hidden>选择要迁移的空间或账号<select id="space"></select></label>
-    <aside id="sizeAdvice" class="advice" hidden></aside>
-    <div class="grid" hidden>
-      <label><span id="storyLabel"></span><select id="storyMode"></select></label>
-      <label>API Key<select id="keyMode"><option value="full">完整迁移</option><option value="blank">留空（安全模式）</option></select></label>
-    </div>
-    <div class="checks" hidden>
-      <label><input id="stripStatus" type="checkbox" checked>清理状态栏、思维链与控制标签</label>
-      <label id="forumOption"><input id="includeForum" type="checkbox" checked>糯叽机论坛导入 Float 小红书</label>
-    </div>
-    <button id="convert" disabled><span>开始转换</span><svg viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
-    <div class="progress" hidden><div id="bar"></div></div>
-    <pre id="log" role="status"></pre>
-    <a id="again" hidden>重新下载转换结果</a>
-    <p class="privacy"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg>仅在本机处理，文件不会上传</p>
-  </section>
-  <footer>请保留原备份，在空白环境中试导后再正式搬家。</footer>
+<main>
+<header><div class="logo"><img src="./brand.svg" alt="yumo站"> <i>2.0</i></div>
+<button id="guide"><svg viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>如何搬家</button></header>
+<section id="move">
+<div class="hero"><div><small>PHONE TRANSFER</small><h1>小手机搬家</h1><p>换个手机，带走回忆。</p></div><img src="./phone.svg" alt=""></div>
+<div class="heading"><h2>搬家方向</h2></div>
+<div class="pair"><button id="source"><span>原手机</span><strong></strong></button>
+<button id="swap" aria-label="互换方向"><svg viewBox="0 0 24 24"><path d="M3 8h17l-4-4M21 16H4l4 4"/></svg></button>
+<button id="target"><span>新手机</span><strong></strong></button></div>
+<div class="heading"><h2>选择备份</h2><button class="link" id="scope">哪些能搬？</button></div>
+<label class="pick"><input type="file" id="file" accept=".zip,.gz,.json,application/zip,application/json,application/gzip">
+<svg viewBox="0 0 56 50" aria-hidden="true"><defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#98c2ff"/><stop offset="1" stop-color="#ecf5ff"/></linearGradient></defs><g transform="rotate(7 28 25)" stroke-width="1" stroke="#9dbffa"><path d="M6 39V11Q6 8 10 8H20L24 12H46Q50 12 50 16V39Z" fill="url(#sky)"/><rect x="14" y="4" width="29" height="32" rx="3" fill="#fff"/><path d="M17 10h18M17 15h12" stroke="#e1eafa"/><path d="M5 19H18L22 23H49Q52 23 51 27L49 42Q49 45 45 45H10Q6 45 6 41L2 23Q2 19 5 19" fill="url(#sky)" opacity=".88"/></g></svg>
+<span><b id="title">选择备份</b><em id="hint"></em></span><span class="plus">＋</span></label>
+<section id="options" hidden>
+<div id="scan"></div>
+<label id="spaceRow" hidden>选择账号或空间<select id="space"></select></label>
+<div id="customize" hidden>
+<div class="tabs" id="modes"><button data-mode="normal" class="on">标准搬家</button><button data-mode="light">轻量搬家</button><button data-mode="custom">自定义</button></div>
+<p id="explain"></p>
+<div id="modules" class="checks" hidden></div>
+<details><summary>指定角色搬家</summary><p>只带已绑定的身份、世界书和所选角色的记录。用户动态、论坛和涉及其他人的群聊、剧情会排除。API 单独选择。</p><div id="actors" class="checks"></div></details>
+<label>模型 API 预设<select id="keyMode"><option value="none">不迁移</option><option value="blank">仅方案，密钥留空</option><option value="full">含密钥，限个人使用</option></select></label>
+<label id="storyRow">剧情与线下<select id="storyMode"></select></label>
+<label id="forumRow"><input type="checkbox" id="forum" checked>论坛转入 Float 小红书</label>
+<label id="cleanRow"><input type="checkbox" id="clean" checked>清理剧情控制标记及思维链</label>
+</div></section>
+<button class="primary" id="convert" disabled>开始转换 <span>→</span></button>
+<progress max="100" value="0" hidden></progress>
+<div id="status" role="status"></div>
+<div id="downloads" hidden><a id="again">重新下载备份</a><a id="report">下载报告</a></div>
+<p class="lock"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg>仅在本机处理，文件不会上传</p>
+<footer><button data-about>使用声明与免责声明</button></footer>
+</section>
+<section id="assistant" hidden></section>
+<section id="mine" hidden></section>
 </main>
-<dialog id="routes" aria-labelledby="routesTitle">
-  <div class="heading"><h2 id="routesTitle">选择搬家方向</h2><button class="close" aria-label="关闭">×</button></div>
-  <div id="choices"></div>
-  <p>糯米机 SullyOS 和糯叽机是两个不同的项目，请留意文件格式。</p>
-</dialog>
-<dialog id="guide" aria-labelledby="guideTitle">
-  <div class="heading"><h2 id="guideTitle">迁移范围</h2><button class="close" aria-label="关闭">×</button></div>
-  <h3 id="routeTitle"></h3>
-  <p id="scope"></p><p id="limits"></p>
-  <h3>导入前</h3><p>先备份目标端，再用空白环境试导。恢复备份可能覆盖已有记录。</p>
-</dialog>
-<dialog id="home" aria-labelledby="homeTitle">
-  <div class="heading"><h2 id="homeTitle">添加到主屏幕</h2><button class="close" aria-label="关闭">×</button></div>
-  <p id="localNotice" hidden>这是本地预览文件。添加主屏幕图标时，请使用上线后的网站。</p>
-  <h3>iPhone · Safari</h3><p>打开分享菜单，找到「添加到主屏幕」。如果有「作为网页 App 打开」，请保持开启，最后轻点「添加」。</p>
-  <h3>安卓手机或平板 · Chrome</h3><p>打开右上角菜单，选择「添加到主屏幕」，按提示安装或创建快捷方式。</p>
-  <button id="nativeInstall" hidden>安装到这台设备</button>
-</dialog>
+<nav><button data-tab="move" class="on"><svg viewBox="0 0 28 25"><path d="M6 7h15v14H6zM6 7l5-4h14v14l-4 4M21 7l4-4M1 11h3M0 15h4M2 19h2"/></svg>搬家</button><button data-tab="assistant"><img src="./miyou.svg" alt="">米悠</button><button data-tab="mine"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="5"/><path d="M3 22v-2a9 8 0 0 1 18 0v2"/></svg>我的</button></nav>
+<dialog aria-labelledby="dialogTitle"><div class="heading"><h2 id="dialogTitle"></h2><button id="close" aria-label="关闭">×</button></div><div id="body"></div></dialog>
+<template id="letter"><article>大家好，我是末末
+
+最初制作这个网站，是希望大家在更换小手机时，不必因为不同的手机之间搬家搬来搬去非常麻烦，有的甚至需要重新开始聊重新总结记忆等
+
+yumo站是一个由个人制作及维护的永久免费、非商业性质的数据迁移工具，仅用于帮助用户整理和转换属于自己的个人数据。
+
+由于末末本人并未使用过所有收录的小手机，部分转换功能主要依据用户自愿提供的备份格式及相关技术资料进行适配，实际使用效果可能存在差异。
+
+本站无法保证所有小手机及其不同版本均能实现完整的数据互通。欢迎大家通过反馈与许愿功能帮助完善适配。
+
+尊重每一位原作者的创作成果，不收集、不提供、不传播任何小手机的来源及访问链接，暂不接受付费小手机项目的适配申请。
+
+感谢大家的理解与支持。
+
+愿那些跨越屏幕的陪伴，都能拥有新的归处。
+
+—— 末末 · yumo站</article></template>
 </body>
 </html>

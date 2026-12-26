@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+<defs>
+<radialGradient id="fur" cx=".46" cy=".34" r=".67"><stop stop-color="#fff"/><stop offset=".6" stop-color="#fdfdff"/><stop offset=".9" stop-color="#e3eafa"/><stop offset="1" stop-color="#b4caee"/></radialGradient>
+<radialGradient id="ear" cx=".7" cy=".25" r=".85"><stop stop-color="#fff"/><stop offset=".6" stop-color="#a1ceff"/><stop offset="1" stop-color="#739bde"/></radialGradient>
+<radialGradient id="pink"><stop stop-color="#ffb4bd"/><stop offset="1" stop-color="#ffd8de" stop-opacity="0"/></radialGradient>
+</defs>
+<ellipse cx="47" cy="77" rx="30" ry="3" fill="#7094e5" opacity=".12"/>
+<path d="M19 45Q17 4 39 29L56 28Q79 3 75 46Z" fill="url(#ear)"/>
+<path d="M24 36C34 18 60 18 70 36C96 39 96 78 65 73Q49 81 30 74C-1 79-2 40 24 36" fill="url(#fur)" stroke="#d6e2f8" stroke-width="1"/>
+<g fill="#314772"><ellipse cx="36" cy="48" rx="2.8" ry="3.3"/><ellipse cx="59" cy="48" rx="2.8" ry="3.3"/></g>
+<circle fill="url(#pink)" cx="26" cy="56" r="10"/><circle fill="url(#pink)" cx="69" cy="56" r="10"/>
+<path d="M42 54q2 4 5 0q3 4 5 0" stroke="#6b6074" stroke-width="1.6" fill="none"/>
+<path d="M85 9Q86 19 94 20Q86 21 85 31Q84 21 76 20Q84 19 85 9" fill="#ffd78b" stroke="#f3c07d"/>
+</svg>

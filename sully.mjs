@@ -46,7 +46,14 @@ const floatTables = {
   AiPhoneStoryDB: ["sessions", "messages"],
   AiPhoneMomentsDB: ["posts", "comments"],
 };
-const kvKeys = ["ai_phone_characters_v1", "ai_phone_user_identities_v1", "ai_phone_bindings_v1"];
+const kvKeys = [
+  "ai_phone_characters_v1",
+  "ai_phone_user_identities_v1",
+  "ai_phone_bindings_v1",
+  "ai_phone_api_configs_v1",
+  "ai_phone_voice_configs_v1",
+  "ai_phone_image_generation_settings_v1",
+];
 async function readFloat(ctx) {
   const { zip, progress } = ctx;
   if (!zip?.file("manifest.json")) throw Error("请选择 Float 常规或合并 ZIP，不能单独转换媒体包");
@@ -84,11 +91,13 @@ async function readFloat(ctx) {
       if (source.dbName === "AiPhoneMediaCacheDB") {
         for (const store of source.stores)
           for (const { value } of store.records)
-            if (value?.mediaCategory === "image") ctx.cachedMedia.set("media-store://" + value.id, value.blob);
+            if (value?.mediaCategory === "image")
+              ctx.cachedMedia.set("media-store://" + value.id, value.blob);
       }
       if (source.type === "kv") {
         for (const { key, value } of source.records)
-          if (kvKeys.includes(key)) kv.set(key, typeof value === "string" ? parse(value, key) : value);
+          if (kvKeys.includes(key) || key.startsWith("ai_phone_chat_offline_turns:"))
+            kv.set(key, typeof value === "string" ? parse(value, key) : value);
       } else if (source.type === "indexeddb" && Object.hasOwn(floatTables, source.dbName)) {
         if (source.error) throw Error(source.dbName + " 在导出时读取失败，请重新备份");
         for (const store of source.stores) {
@@ -110,7 +119,7 @@ async function readFloat(ctx) {
   if (zip.file("image-manifest.json")) {
     for (const image of list((await read(zip, "image-manifest.json")).images))
       for (const b of list(image.bindings))
-        if (b.module === "chat" && b.target?.type === "idb")
+        if (["chat", "social"].includes(b.module) && b.target?.type === "idb")
           ctx.images.set([b.target.db, b.target.store, b.target.key].join("/"), image);
   }
   const characters = list(kv.get(kvKeys[0]));
@@ -118,9 +127,13 @@ async function readFloat(ctx) {
   return {
     characters,
     users: list(kv.get(kvKeys[1])),
+    apis: list(kv.get(kvKeys[3])),
+    voices: list(kv.get(kvKeys[4])),
+    imageSettings: kv.get(kvKeys[5]),
+    offline: [...kv].filter(([k]) => k.startsWith("ai_phone_chat_offline_turns:")),
     bindings: kv.get(kvKeys[2]) || {},
     contacts: tables.get("AiPhoneChatDB.contacts") || [],
-    chats: tables.get("AiPhoneChatDB.sessions") || [],
+    sessions: tables.get("AiPhoneChatDB.sessions") || [],
     messages: tables.get("AiPhoneChatDB.messages") || [],
     memories: tables.get("ai_phone_memory_db_v1.memories") || [],
     books: tables.get("AiPhoneSettingsDB.worldBooks") || [],
@@ -134,6 +147,7 @@ async function readFloat(ctx) {
 const spaceTables = {
   characters: "characters",
   user_profile: "userProfile",
+  api_presets: "apiPresets",
   groups: "groups",
   messages: "messages",
   worldbooks: "worldbooks",
@@ -191,7 +205,8 @@ async function readSully(ctx, file, space) {
       throw Error("不是糯米机 SullyOS 备份，请检查转换方向");
     checkMode(meta);
     data = await read(zip, "metadata.json");
-    if (zip.file("blobs/index.json")) for (const b of await read(zip, "blobs/index.json")) ctx.blobs.set(b.id, b);
+    if (zip.file("blobs/index.json"))
+      for (const b of await read(zip, "blobs/index.json")) ctx.blobs.set(b.id, b);
     for (const field of Object.values(spaceTables)) {
       const spec = meta.stores[field];
       if (!spec) continue;
@@ -263,6 +278,14 @@ async function picture(ctx, value, binding) {
     }
     if (!mime) mime = bytes[0] === 137 ? "image/png" : bytes[0] === 82 ? "image/webp" : "image/jpeg";
     if (!/^image\/(png|jpe?g|gif|webp|avif)$/i.test(mime)) return fail();
+    if (ctx.unpack) {
+      let b64 = "";
+      for (let i = 0; i < bytes.length; i += 24576)
+        b64 += btoa(String.fromCharCode(...bytes.subarray(i, i + 24576)));
+      const url = "data:" + mime + ";base64," + b64;
+      ctx.cache.set(path, url);
+      return url;
+    }
     if (ctx.toSully) {
       const name = "assets/asset_" + ctx.now + "_" + stats.images++ + "." + mime.split("/")[1];
       out.file(name, bytes, { compression: "STORE" });
@@ -278,10 +301,16 @@ async function picture(ctx, value, binding) {
     return result;
   }
   if (!/^data:image\/(png|jpe?g|gif|webp|avif);base64,/i.test(str(value))) return fail();
-  if (ctx.cache.has(value)) return ctx.cache.get(value);
+  if (ctx.unpack) return value;
+  if (ctx.cache.has(value) && !binding?.startsWith("AiPhoneMomentsDB/")) return ctx.cache.get(value);
   if (!ctx.toSully) {
     stats.images++;
     return ctx.portable(value, out, ctx.cache);
+  }
+  if (binding?.startsWith("AiPhoneMomentsDB/")) {
+    const token = await feedPicture(ctx, value);
+    if (!token) return fail();
+    return token;
   }
   const name = "assets/asset_" + ctx.now + "_" + stats.images++ + "." + value.split(/[;/]/)[1];
   out.file(name, value.slice(value.indexOf(",") + 1), { base64: true, compression: "STORE" });
@@ -289,11 +318,28 @@ async function picture(ctx, value, binding) {
   return name;
 }
 
+async function feedPicture(ctx, value) {
+  const image = ctx.decode(value);
+  if (!image?.bytes.length) return "";
+  const id = "float_" + hex(new Uint8Array(await crypto.subtle.digest("SHA-256", image.bytes)));
+  if (!ctx.feed.has(id)) {
+    ctx.out.file("blobs/" + id, image.bytes, { compression: "STORE" });
+    ctx.feed.set(id, { id, type: image.mimeType, size: image.bytes.length });
+    ctx.stats.images++;
+  }
+  return "blobref:" + id;
+}
 function writeSully(ctx, data) {
-  const meta = { version: 3, timestamp: ctx.now, collaborationBackupMode: "full", apiKeysStripped: true };
+  if (ctx.feed.size) ctx.out.file("blobs/index.json", JSON.stringify([...ctx.feed.values()]));
+  const meta = {
+    version: 3,
+    timestamp: ctx.now,
+    collaborationBackupMode: "full",
+    apiKeysStripped: ctx.options.keyMode !== "full",
+  };
   const stores = {};
   for (const [field, rows] of Object.entries(data)) {
-    if (!Array.isArray(rows)) {
+    if (!Array.isArray(rows) || field === "apiPresets") {
       meta[field] = rows;
       continue;
     }
@@ -319,7 +365,13 @@ function writeSully(ctx, data) {
   ctx.out.file("metadata.json", JSON.stringify(meta));
   ctx.out.file(
     "manifest.json",
-    JSON.stringify({ formatVersion: 3, mode: "full", createdAt: ctx.now, stores, assetCount: ctx.stats.images }),
+    JSON.stringify({
+      formatVersion: 3,
+      mode: "full",
+      createdAt: ctx.now,
+      stores,
+      assetCount: ctx.stats.images,
+    }),
   );
 }
 
@@ -344,7 +396,9 @@ async function toSully(ctx, f) {
     bio: bio(user),
     avatar: await picture(ctx, user.avatarUrl),
   };
-  const bindings = new Map(list(f.bindings.characterBindings).map((b) => [str(b.characterId), b.defaults || {}]));
+  const bindings = new Map(
+    list(f.bindings.characterBindings).map((b) => [str(b.characterId), b.defaults || {}]),
+  );
   const worldbooks = [],
     bookMap = new Map();
   for (const book of f.books) {
@@ -403,7 +457,7 @@ async function toSully(ctx, f) {
     });
     stats.memory++;
   }
-  const chats = index(f.chats, "聊天会话"),
+  const chats = index(f.sessions, "聊天会话"),
     groups = [],
     stories = [],
     messages = [];
@@ -427,7 +481,8 @@ async function toSully(ctx, f) {
       if (ids.has(who)) privateIds.set(id, who);
     }
   }
-  if (new Set(privateIds.values()).size !== privateIds.size) ctx.notes.push("同一角色的多个私聊会话按时间合并。");
+  if (new Set(privateIds.values()).size !== privateIds.size)
+    ctx.notes.push("同一角色的多个私聊会话按时间合并。");
   ctx.progress(42, "整理私聊、群聊与图片…");
   for (const m of f.messages) {
     const key = str(m.sessionId),
@@ -484,7 +539,9 @@ async function toSully(ctx, f) {
   const storyIds = new Set();
   for (const s of f.stories) {
     const id = str(s.id),
-      characterIds = unique([str(s.characterId), ...list(s.participantIds).map(str)]).filter((k) => ids.has(k));
+      characterIds = unique([str(s.characterId), ...list(s.participantIds).map(str)]).filter((k) =>
+        ids.has(k),
+      );
     if (!characterIds.length || !id) {
       stats.skipped++;
       continue;
@@ -540,7 +597,9 @@ async function toSully(ctx, f) {
         id: str(p.id),
         authorId,
         authorName:
-          str(p.authorName) || (authorId === "user" ? userProfile?.name : actors.get(authorId)?.name) || "用户",
+          str(p.authorName) ||
+          (authorId === "user" ? userProfile?.name : actors.get(authorId)?.name) ||
+          "用户",
         text: str(p.content),
         createdAt: time(p.createdAt),
       };
@@ -552,14 +611,30 @@ async function toSully(ctx, f) {
         p.photoUrl || p.imageBackupRefs?.photoUrl,
         "AiPhoneMomentsDB/posts/" + p.id,
       );
-      const images = image.startsWith("assets/") ? [{ url: image, thumbnail: image }] : [];
+      const images = image.startsWith("blobref:") ? [{ url: image, thumbnail: image }] : [];
+      const replies = comments.get(str(p.id)) || [];
+      const local = replies.map(item);
+      const byId = new Map(local.map((c) => [c.id, c]));
+      replies.forEach((c, i) => {
+        const parent = byId.get(str(c.replyToCommentId));
+        if (parent && parent !== local[i]) {
+          const { id, authorId, authorName, text } = parent;
+          local[i].localReply = {
+            id,
+            authorId,
+            authorName,
+            text: text.length > 1200 ? text.slice(0, 1200) + "…" : text,
+          };
+        }
+      });
       posts.push({
         ...item(p),
         text: images.length ? text : [text, image].filter(Boolean).join("\n") || "[动态]",
         images,
         circleId: "float",
         audienceIds: Array.isArray(p.visibility) ? p.visibility.map(str) : memberIds,
-        comments: (comments.get(str(p.id)) || []).map(item),
+        comments: local,
+        floatArchive: { likes: list(p.likes), location: str(p.location) },
       });
     }
     data.friendFeed = {
@@ -577,6 +652,49 @@ async function toSully(ctx, f) {
     stories: stories.length,
     posts: f.posts.length,
   });
+  if (f.apis?.length) {
+    const preset = (a) => ({
+      id: a.id,
+      name: a.name || a.defaultModel || "迁入方案",
+      config: {
+        baseUrl: a.baseUrl || "",
+        apiKey: a.apiKey || "",
+        model: a.defaultModel || "",
+        apiType: /anthropic/i.test(a.provider) ? "anthropic" : "openai",
+        stream: a.streamingMode ?? true,
+        temperature: a.temperature ?? 1,
+      },
+    });
+    data.apiPresets = f.apis.map(preset);
+    data.apiConfig = (
+      data.apiPresets.find((a) => a.id === f.bindings.globalDefaults?.apiConfigId) || data.apiPresets[0]
+    ).config;
+    for (const c of characters) {
+      const pick = data.apiPresets.find((a) => a.id === bindings.get(c.id)?.apiConfigId);
+      if (pick) c.dialogueApi = { ...pick.config, presetId: pick.id };
+    }
+  }
+  const receipt = f.posts
+    .filter((p) => p.location || list(p.likes).length)
+    .map((p) =>
+      [
+        iso(p.createdAt) + " · " + str(p.content).slice(0, 80),
+        p.location && "地点 " + p.location,
+        ...list(p.likes).map(
+          (l) =>
+            "点赞 " +
+            (l.authorName || actors.get(str(l.authorId))?.name || l.authorId) +
+            " " +
+            iso(l.createdAt),
+        ),
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    );
+  if (receipt.length) {
+    ctx.out.file("Float朋友圈记录.txt", receipt.join("\n\n"));
+    ctx.notes.push("哔哔不显示原生点赞、地点。原记录另存于 ZIP 内的 Float朋友圈记录.txt。");
+  }
   writeSully(ctx, data);
 }
 
@@ -601,6 +719,7 @@ function writeFloat(ctx, data) {
       migrated("ai_phone_settings_idb_migrated_v1"),
     );
   const pairs = [];
+  if (data.apis?.length) pairs.push(["ai_phone_api_configs_v1", data.apis]);
   if (data.users.length) pairs.push(["ai_phone_user_identities_v1", data.users]);
   if (data.users.length || data.bindings.characterBindings.length)
     pairs.push(["ai_phone_bindings_v1", data.bindings]);
@@ -613,9 +732,11 @@ function writeFloat(ctx, data) {
         table("sessions", data.sessions, "contactId"),
         table("contacts", data.contacts, "characterId"),
       ]),
+      ...(data.offline?.length ? [kv(data.offline)] : []),
       migrated("ai_phone_idb_migrated_v1"),
     ]),
   );
+
   if (data.memories.length)
     modules.push(
       mod("memory", [
@@ -640,9 +761,10 @@ function writeFloat(ctx, data) {
         ...(data.storyGroups.length ? [kv([["ai_phone_story_groups_v1", data.storyGroups]])] : []),
       ]),
     );
-  if (data.posts.length)
+  if (data.posts.length || data.forum)
     modules.push(
       mod("social", [
+        ...(data.forum ? [kv([["ai_phone_xiaohongshu_state_v1", data.forum]])] : []),
         db("AiPhoneMomentsDB", [
           table("posts", data.posts, "authorId", "createdAt"),
           table("comments", data.comments, "postId", "createdAt"),
@@ -979,7 +1101,8 @@ async function toFloat(ctx, s) {
       id,
       ...author(p),
       visibility: list(p.audienceIds).map(str),
-      likes: [],
+      likes: list(p.floatArchive?.likes),
+      location: str(p.floatArchive?.location),
       photoUrl: (await picture(ctx, p.images?.[0]?.url)) || undefined,
     });
     if (list(p.images).length > 1) stats.skipped += p.images.length - 1;
@@ -996,7 +1119,7 @@ async function toFloat(ctx, s) {
     lines: lines.length,
     posts: posts.length,
   });
-  writeFloat(ctx, {
+  return {
     characters,
     users,
     bindings,
@@ -1010,80 +1133,6 @@ async function toFloat(ctx, s) {
     storyGroups,
     posts,
     comments,
-  });
-}
-
-export async function convertSully({ file, buffer, direction, space }, helpers) {
-  const { Zip, progress } = helpers;
-  file ??= new Blob([buffer]);
-  progress(4, "正在核对备份格式…");
-  const header = new Uint8Array(await file.slice(0, 4).arrayBuffer());
-  const isZip = header[0] === 80 && header[1] === 75;
-  if (header[0] === 31 && header[1] === 139) throw Error("这是 gzip 文件，糯叽机 .gz 请使用原来的入口");
-  const toS = direction === "floatToSully";
-  const zip = isZip ? await Zip.loadAsync(await file.arrayBuffer()) : null;
-  const stats = { images: 0, missing: 0, plain: 0, skipped: 0, memory: 0, lines: 0 };
-  const ctx = {
-    ...helpers,
-    now: Date.now(),
-    zip,
-    out: new Zip(),
-    toSully: toS,
-    cache: new Map(),
-    cachedMedia: new Map(),
-    images: new Map(),
-    blobs: new Map(),
-    notes: [],
-    stats,
-  };
-  if (toS) {
-    const f = await readFloat(ctx);
-    const account = (row) => str(row.chatAccountId);
-    const accounts = [...new Set([...f.chats.map(account), ...f.posts.map(account)])].sort();
-    if (accounts.length > 1) {
-      if (space == null) return { names: accounts.map((key) => (key ? "聊天小号 " + key : "主号")) };
-      if (!accounts.includes(accounts[space])) throw Error("请重新选择聊天账号");
-      const selected = accounts[space];
-      f.chats = f.chats.filter((row) => account(row) === selected);
-      const sessions = new Set(f.chats.map((row) => row.id));
-      f.messages = f.messages.filter((row) => sessions.has(row.sessionId));
-      f.posts = f.posts.filter((row) => account(row) === selected);
-      ctx.notes.push("只转所选账号的聊天和动态。角色、记忆和剧情沿用备份里的共享资料。");
-    }
-    await toSully(ctx, f);
-  } else {
-    const data = await readSully(ctx, file, space);
-    if (Array.isArray(data.names) && !data.characters) return { names: data.names };
-    await toFloat(ctx, data);
-  }
-  ctx.cache.clear();
-  ctx.cachedMedia.clear();
-  ctx.zip = null;
-  let previous = -1;
-  const out = await ctx.out.generateAsync(
-    { type: "arraybuffer", compression: "DEFLATE", compressionOptions: { level: 4 } },
-    ({ percent }) => {
-      if (previous === Math.floor(percent)) return;
-      previous = Math.floor(percent);
-      progress(72 + Math.floor(percent * 0.27), "生成备份 " + previous + "%");
-    },
-  );
-  return {
-    out,
-    report: [
-      "已生成 " + (toS ? "糯米机 SullyOS" : "Float") + " 搬家备份。请先在空白环境试导。",
-      "角色 " + stats.characters + " · 群聊 " + stats.groups + " · 聊天消息 " + stats.messages,
-      "记忆文字 " + stats.memory + " · 世界书词条 " + stats.books + " · 动态 " + stats.posts,
-      "剧情 " + stats.stories + " · 剧情正文 " + stats.lines + " 条 · 处理本地图片 " + stats.images,
-      "转为文字或占位 " +
-        stats.plain +
-        " 条 · 缺图 " +
-        stats.missing +
-        " 处 · 未匹配或跳过 " +
-        stats.skipped +
-        " 项",
-      ...ctx.notes,
-      "不同应用的专属设置、API 密钥、向量、互动卡片行为、音视频原件、收藏和家园等未迁移。剧情仅迁移正文和参与者。请保留原包。",
-    ],
   };
 }
+export { readFloat, readSully, toFloat, toSully, picture, writeFloat };
