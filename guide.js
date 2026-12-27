@@ -1,5 +1,5 @@
 import { $, esc, modal, entry, copy, opt } from "./ui.js";
-import { apps, targets } from "./transfer.mjs?v=20";
+import { apps, targets } from "./transfer.mjs?v=21";
 import { openVault } from "./vault.js";
 import { feedback } from "./feedback.js";
 export const formats = {
@@ -35,11 +35,21 @@ export function mapping(a, b) {
     limits.push(
       "哔哔仅支持部分配图和评论，可见范围可能变化。导入糯米机时同角色私聊按时间合并，点赞和地点另存文字。",
     );
+  const history = a === "float" && b === "sully";
+  if (history)
+    limits.push(
+      "请在 Float 同时导出角色卡与素材、记忆、创作与玩法和聊天数据。剧情摘要随记忆迁入，剧情正文和独立见面进「见面 → 剧情」，聊天线下和普通面对面进「陪伴 → 见面记录」。未纳入记忆的独立剧情不生成角色摘要。",
+    );
   if (pair.includes("nuo")) limits.push("糯叽机按 v5 格式匹配，群聊、记忆及图片请试导核对。");
   if (pair.includes("ephone")) limits.push("ePhone 不迁移独立记忆，剧情仅保留原会话文字。");
   return (
     `<h3>${apps[a]} → ${apps[b]}</h3>` +
-    map[a].map((v, i) => `<div class="row"><span>${v}</span>→　${map[b][i]}</div>`).join("") +
+    map[a]
+      .map(
+        (v, i) =>
+          `<div class="row"><span>${history && i === 3 ? "剧情及线下" : v}</span>→　${history && i === 2 ? "神经链接 / 记忆宫殿" : history && i === 3 ? "剧情 / 见面记录" : map[b][i]}</div>`,
+      )
+      .join("") +
     limits.map((t) => "<p>" + t + "</p>").join("")
   );
 }

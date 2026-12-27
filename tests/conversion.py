@@ -35,6 +35,109 @@ class Move(unittest.TestCase):
         if ok: self.assertEqual(result["type"],"done")
         return result
 
+    def history_source(self):
+        def table(db, **stores):
+            return dict(type="indexeddb", dbName=db, stores=[
+                dict(name=k, records=[dict(value=x) for x in v]) for k,v in stores.items()])
+        def kv(entries):
+            return dict(type="kv", records=[dict(key="ai_phone_"+k, value=json.dumps(v)) for k,v in entries.items()])
+        day="2025-03-01T01:00:00Z"
+        def line(key, session, summary, **attrs):
+            return dict(id=key,sessionId=session,rawContent="原文"+key,role="assistant",createdAt=day,
+                        storySummary=summary,**attrs)
+        def turn(key, who):
+            return dict(id=key, role="assistant", text=key, at=day, speakerName="乙",participantIds=who)
+        records={
+            "characters":[kv({"characters_v1":CHARS,"api_configs_v1":[dict(apiKey="FAKE_SECRET")]})],
+            "memory":[table("ai_phone_memory_db_v1",memories=[
+                dict(id="m",characterId="a",type="core",content="核心",createdAt=day),
+                dict(id="n",characterId="b",type="long_term",content="乙私有",createdAt=day),
+                dict(id="k",characterId="a",content="已删下游",metadata=dict(sourceMemoryIds=["z"]))]),
+                kv({"hidden_short_term_memory:a":["story:story::::story_projection_hide"],
+                    "memory_source_deletions_v1:a":dict(memoryIds=["z"],sources=[dict(sourceApp="story",id="story_projection_del")])})],
+            "creative":[table("AiPhoneStoryDB",sessions=[
+                dict(id="main",characterId="a",storyDate="2024-05-20"),
+                dict(id="other",characterId="a",branchId="other",mergedIntoMainAt=day),
+                dict(id="old",characterId="a",branchId="old",mergedIntoMainAt=day),
+                dict(id="group",characterId="a",participantIds=["a","b"]),
+                dict(id="private",characterId="b",independentStory=True),
+                dict(id="pub",characterId="b",independentStory=True,includedInMemoryAt=day)],
+                messages=[line("one","main","摘要一",eventDate="2023-03-11",replyVersions=[dict(storySummary="未选")]),
+                    line("src","other","旧稿"),line("copy","main","合并",mergeOrigin=dict(sessionId="other",messageId="src")),
+                    line("keep","other","分线"),line("legacy","old","旧合并"),line("team","group","共同"),
+                    line("pi","private","不写入"),line("pb","pub","已公开"),
+                    line("hide","main","隐藏"),line("del","main","已删除"),line("no","main","")]),
+                kv({"facing_meeting_v1:first":dict(id="first",characterId="a",participantIds=["a","b"],
+                      turns=[turn("加入前",["a"]),turn("加入后",["a","b"])]),
+                    "facing_meeting_v1:gone":dict(id="gone",deletedAt=day,characterId="a",turns=[turn("已移除",["a"])]),
+                    "facing_meeting_v1:ind":dict(id="ind",type="independent",characterId="a",turns=[turn("独立",["a"])])})],
+            "chat":[table("AiPhoneChatDB",sessions=[dict(id="s",contactId="a")]),
+                    kv({"chat_offline_turns:s":[dict(id="turn",summary="线下摘要",createdAt=day,
+                        userContent="你好",assistantContent="下午好")]})]}
+        files={"manifest.json":dict(format="ai-phone-backup",version=2,modules=[dict(id=k) for k in records])}
+        for mod,sources in records.items():
+            files[f"modules/{mod}/data.json"]=dict(moduleId=mod,sources=sources)
+        pack(self.f,files)
+
+    def test_float_history(self):
+        self.history_source()
+        report=self.run_worker("floatToSully",self.f,self.s)
+        out=unpack(self.s)
+        a,b=out["stores/characters.000.json"]
+        self.assertEqual(report["counts"]["memories"],9)
+        self.assertEqual(report["counts"]["messages"],0)
+        self.assertEqual([m["summary"] for m in a["memories"]],["核心","摘要一","合并","分线","共同","线下摘要"])
+        self.assertEqual([m["summary"] for m in b["memories"]],["乙私有","共同","已公开"])
+        self.assertEqual(a["memories"][1]["date"],"2023-03-11")
+        self.assertEqual(a["memories"][2]["date"],"2024-05-20")
+        nodes={n["id"]:n for n in out["stores/memoryNodes.000.json"]}
+        self.assertEqual(len(nodes),9)
+        for c in a,b:
+            self.assertFalse(c.get("memoryPalaceEnabled"))
+            for m in c["memories"]:
+                n=nodes[m["palaceMemoryId"]]
+                self.assertEqual((n["charId"],n["content"],n["embedded"]),(c["id"],m["summary"],False))
+        msgs=out["stores/messages.000.json"]
+        dates=[m for m in msgs if m["metadata"]["source"]=="date"]
+        self.assertEqual(len(dates),5)
+        self.assertTrue(all(m["metadata"]["dateEncounterId"] for m in dates))
+        self.assertEqual([m["content"] for m in dates if m["charId"]=="b"],["【乙】\n加入后"])
+        self.assertEqual(sum(m["metadata"]["source"]=="story_theater" for m in msgs),12)
+        self.assertNotIn("已移除",str(out))
+        self.run_worker("sullyToFloat",self.s,self.f)
+        self.assertEqual(len(rows(unpack(self.f),"ai_phone_memory_db_v1","memories")),9)
+
+    def test_history_options(self):
+        self.history_source()
+        def convert(**opts):
+            self.run_worker("floatToSully",self.f,self.s,"0",json.dumps(opts))
+            return unpack(self.s)
+        out=convert(modules=["memory"],actors=["a"],memoryMode="traditional")
+        self.assertNotIn("stores/memoryNodes.000.json",out)
+        self.assertNotIn("stores/messages.000.json",out)
+        self.assertEqual([m["summary"] for m in out["stores/characters.000.json"][0]["memories"]],
+                         ["核心","摘要一","合并","分线","线下摘要"])
+        out=convert(storyDates=True)
+        copies=[m for m in out["stores/messages.000.json"]
+                if m["metadata"].get("dateEncounterId","").startswith("float_story_")]
+        self.assertCountEqual([m["content"] for m in copies],["原文one","原文copy","原文keep","原文team","原文team","原文no"])
+        out=convert(modules=["story"])
+        self.assertNotIn("stores/memoryNodes.000.json",out)
+        self.assertTrue(all(not c["memories"] for c in out["stores/characters.000.json"]))
+        for mode,count in [("palace",6),("summaries",4)]:
+            self.run_worker("floatToSully",self.f,self.j,"0",json.dumps(dict(memoryMode=mode,palaceActor="a",keyMode="full")))
+            result=json.loads(self.j.read_text())
+            self.assertEqual(result["type"],"sully_memory_palace_export")
+            self.assertFalse(result["includeVectors"])
+            self.assertEqual(len(result["characters"]),1)
+            c=result["characters"][0]
+            self.assertEqual(c["counts"]["nodes"],count)
+            self.assertEqual(len(c["nodes"]),count)
+            self.assertTrue(all(n["charId"]=="a" for n in c["nodes"]))
+            for forbidden in ["乙私有","未选","FAKE_SECRET","原文","已公开"]:
+                self.assertNotIn(forbidden,str(result))
+        self.run_worker("floatToSully",self.f,self.j,"0",'{"memoryMode":"palace"}',ok=False)
+
     def test_round_trip(self):
         image=b"test image"*300
         sha=hashlib.sha256(image).hexdigest()

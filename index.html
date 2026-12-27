@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="./icon-180.png?v=20">
 <link rel="icon" href="./icon-192.png?v=20">
 <link rel="stylesheet" href="./style.css?v=20">
-<script type="module" src="./main.js?v=20"></script>
+<script type="module" src="./main.js?v=21"></script>
 </head>
 <body>
 <main>
@@ -32,15 +32,28 @@
 <div id="scan"></div>
 <label id="spaceRow" hidden>选择账号或空间<select id="space"></select></label>
 <div id="customize" hidden>
+<div id="floatSully" hidden>
+<p id="historyInfo"></p>
+<label>记忆去向<select id="memoryMode">
+<option value="both">整包 · 神经链接＋记忆宫殿</option>
+<option value="traditional">整包 · 仅神经链接</option>
+<option value="palace">单角色 JSON · 补录全部记忆到宫殿</option>
+<option value="summaries">单角色 JSON · 只补剧情摘要到宫殿</option>
+</select></label>
+<label id="palaceRow" hidden>补录角色<select id="palaceActor"></select></label>
+<p id="memoryHint"></p>
+</div>
+<div id="fullSettings">
 <div class="tabs" id="modes"><button data-mode="normal" class="on">标准搬家</button><button data-mode="light">轻量搬家</button><button data-mode="custom">自定义</button></div>
 <p id="explain"></p>
 <div id="modules" class="checks" hidden></div>
 <details><summary>指定角色搬家</summary><p>只带已绑定的身份、世界书和所选角色的记录。用户动态、论坛和涉及其他人的群聊、剧情会排除。API 单独选择。</p><div id="actors" class="checks"></div></details>
 <label>模型 API 预设<select id="keyMode"><option value="none">不迁移</option><option value="blank">仅方案，密钥留空</option><option value="full">含密钥，限个人使用</option></select></label>
+<label id="storyDatesRow" hidden><input type="checkbox" id="storyDates">普通剧情正文也放一份到「见面记录」</label>
 <label id="storyRow">剧情与线下<select id="storyMode"></select></label>
 <label id="forumRow"><input type="checkbox" id="forum" checked>论坛转入 Float 小红书</label>
 <label id="cleanRow"><input type="checkbox" id="clean" checked>清理剧情控制标记及思维链</label>
-</div></section>
+</div></div></section>
 <button class="primary" id="convert" disabled>开始转换 <span>→</span></button>
 <progress max="100" value="0" hidden></progress>
 <div id="status" role="status"></div>

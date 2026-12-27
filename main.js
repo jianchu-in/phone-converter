@@ -1,6 +1,7 @@
-import { $, esc, opt, modal, close, about, localTask, entry } from "./ui.js";
-import { apps, targets } from "./transfer.mjs?v=20";
-import { guide, assistant, mapping, formats } from "./guide.js";
+import { $, esc, opt, modal, close, about, localTask, entry } from "./ui.js?v=21";
+import { apps, targets } from "./transfer.mjs?v=21";
+import { guide, assistant, mapping, formats } from "./guide.js?v=21";
+import { historyNote } from "./float-history.mjs?v=21";
 import { mine } from "./mine.js";
 let from = "float",
   to = "sully",
@@ -49,8 +50,31 @@ function fileInfo() {
   title.textContent = file ? file.name : "选择 " + apps[from] + " 备份";
   $("#hint").textContent = file ? (file.size / 1048576).toFixed(2) + " MB · 重新选择" : formats[from];
 }
+const isHistory = () => from === "float" && to === "sully";
+const isSupplement = () => isHistory() && ["palace", "summaries"].includes($("#memoryMode").value);
+function historyOptions() {
+  const active = isHistory(),
+    single = isSupplement();
+  $("#floatSully").hidden = !active;
+  $("#fullSettings").hidden = single;
+  $("#storyDatesRow").hidden = !active;
+  $("#palaceRow").hidden = !single;
+  if (!active || !scan?.history) return;
+  const h = scan.history;
+  $("#historyInfo").textContent =
+    historyNote(h) +
+    (!h.hasMemory ? " 未识别记忆模块，可能缺少长期、核心记忆及隐藏、删除标记，请连同记忆重新导出。" : "") +
+    (!h.story ? " 没有可转的剧情摘要，请确认勾选了「创作与玩法」，且原剧情已有摘要。" : "");
+  $("#memoryHint").textContent = single
+    ? "仅追加到所选角色的记忆宫殿，含该角色参与的多人摘要，不改神经链接或聊天。请核对角色，重复导入会产生副本。"
+    : "自定义时，摘要随「记忆」迁移，正文随「剧情及线下」迁移。" +
+      ($("#memoryMode").value === "both"
+        ? "宫殿只写文字，需在糯米机手动启用，重建向量可能产生接口费用。"
+        : "");
+}
 function render() {
   if (!targets(from).includes(to)) to = targets(from)[0];
+  historyOptions();
   $("#source strong").textContent = apps[from];
   $("#target strong").textContent = apps[to];
   $("#storyRow").hidden = !((from === "nuo" && to === "float") || (from === "float" && to === "nuo"));
@@ -167,9 +191,23 @@ async function inspect() {
     scan = r;
     const c = r.counts;
     $("#scan").textContent =
-      `已识别 ${apps[from]} · 角色 ${c.characters} · 聊天 ${c.messages} · 群聊 ${c.groups} · 记忆 ${c.memories} · 剧情正文 ${c.lines} · 动态 ${c.posts} · 世界书 ${c.books}` +
+      `已识别 ${apps[from]} · 角色 ${c.characters} · 聊天 ${c.messages} · 群聊 ${c.groups} · ${r.history ? "记忆库原始条目" : "记忆"} ${c.memories} · 剧情正文 ${c.lines} · 动态 ${c.posts} · 世界书 ${c.books}` +
       (file.size > 50 * 1048576 ? "。文件较大，建议选轻量搬家或使用电脑。" : "");
     $("#actors").innerHTML = checks(r.actors);
+    $("#memoryMode").value = "both";
+    $("#storyDates").checked = false;
+    $("#palaceActor").innerHTML =
+      opt("", "请选择…") +
+      r.actors
+        .map(([id, name], i) => {
+          const n = r.history?.byActor?.[id];
+          return opt(
+            id,
+            i + 1 + " · " + name + (n ? " · 共 " + n.total + " 条，剧情 " + n.story + " 条 · " + id : ""),
+          );
+        })
+        .join("");
+    historyOptions();
     $("#customize").hidden = false;
   } catch (e) {
     fail(e);
@@ -187,6 +225,7 @@ input.onchange = () => {
 };
 $("#options").onchange = (e) => {
   resetResult();
+  if (e.target.id === "memoryMode") historyOptions();
   if (e.target.id === "space") {
     space = $("#space").value === "" ? null : +$("#space").value;
     inspect();
@@ -201,20 +240,38 @@ convert.onclick = () => {
   if (!scan || busy) return;
   const keys = checked("modules"),
     actors = checked("actors");
-  if (!actors.length) return alert("请至少保留一位角色");
-  const opts = {
-    keyMode: $("#keyMode").value,
-    storyMode: $("#storyRow").hidden ? "both" : $("#storyMode").value,
-    stripStatus: $("#clean").checked,
-    includeForum: !$("#forumRow").hidden && $("#forum").checked,
-    light: mode === "light" || (mode === "custom" && !keys.includes("images")),
-  };
-  if (mode === "custom") opts.modules = [...keys, "api"];
-  if (actors.length < scan.actors.length) opts.actors = actors;
+  const single = isSupplement();
+  if (single && !$("#palaceActor").value) return alert("请指定一位补录角色");
+  if (!single && !actors.length) return alert("请至少保留一位角色");
+  const opts = single
+    ? { memoryMode: $("#memoryMode").value, palaceActor: $("#palaceActor").value }
+    : {
+        storyDates: isHistory() && $("#storyDates").checked && (mode !== "custom" || keys.includes("story")),
+        memoryMode: isHistory() ? $("#memoryMode").value : undefined,
+        keyMode: $("#keyMode").value,
+        storyMode: $("#storyRow").hidden ? "both" : $("#storyMode").value,
+        stripStatus: $("#clean").checked,
+        includeForum: !$("#forumRow").hidden && $("#forum").checked,
+        light: mode === "light" || (mode === "custom" && !keys.includes("images")),
+      };
+  if (!single && mode === "custom") opts.modules = [...keys, "api"];
+  if (!single && actors.length < scan.actors.length) opts.actors = actors;
   modal(
     "搬家前确认",
-    mapping(from, to) +
-      `<div class="note">已选 ${actors.length} 位角色 · ${opts.light ? "不带聊天和动态图片" : "含可迁移的图片"}<br>${esc($("#keyMode").selectedOptions[0].textContent)}</div>
+    single
+      ? `<p>${esc($("#memoryMode").selectedOptions[0].textContent)}</p><div class="note">${esc($("#palaceActor").selectedOptions[0].textContent)}</div><p>${esc($("#memoryHint").textContent)} 只生成文字，不含向量。请先保留原备份，向量重建可能产生费用。</p><button class="primary" id="go">生成单角色 JSON</button><button id="cancel">返回</button>`
+      : mapping(from, to) +
+          (isHistory()
+            ? "<p>" +
+              esc(
+                mode === "custom" && !keys.includes("memory")
+                  ? "本次不迁移记忆"
+                  : $("#memoryMode").selectedOptions[0].textContent,
+              ) +
+              (opts.storyDates ? "。普通剧情也会复制到角色见面记录，可能影响聊天上下文。" : "") +
+              "</p>"
+            : "") +
+          `<div class="note">已选 ${actors.length} 位角色 · ${opts.light ? "不带聊天和动态图片" : "含可迁移的图片"}<br>${esc($("#keyMode").selectedOptions[0].textContent)}</div>
  ${opts.keyMode === "full" ? '<p class="danger">转换包将包含明文 API 密钥，只能自己保管，切勿分享。</p>' : ""}
  <p>请保留双方原备份，先在空白环境试导。恢复可能会覆盖已有数据。</p><button class="primary" id="go">了解并开始搬家</button><button id="cancel">返回</button>`,
   );
@@ -231,7 +288,12 @@ convert.onclick = () => {
       link(
         "again",
         new Blob([r.buffer], {
-          type: to === "nuo" ? "application/gzip" : to === "ephone" ? "application/json" : "application/zip",
+          type:
+            to === "nuo"
+              ? "application/gzip"
+              : r.filename.endsWith(".json")
+                ? "application/json"
+                : "application/zip",
         }),
         r.filename,
       );

@@ -11,4 +11,4 @@ globalThis.postMessage = result => {
 await import("../worker.js");
 const raw=readFileSync(input);
 await self.onmessage({data:{direction,file:new File([raw],input),buffer:raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.length),
-  space:space===undefined?null:Number(space),options:{storyMode:"both",keyMode:"blank",stripStatus:true}}});
+  space:space===undefined?null:Number(space),options:{storyMode:"both",keyMode:"blank",stripStatus:true,...JSON.parse(process.argv[6]||"{}")}}});

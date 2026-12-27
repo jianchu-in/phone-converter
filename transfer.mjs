@@ -1,4 +1,5 @@
-import { readFloat, readSully, toFloat, toSully, picture, writeFloat } from "./sully.mjs?v=20";
+import { readFloat, readSully, toFloat, toSully, picture, writeFloat } from "./sully.mjs?v=21";
+import { floatHistory, applyHistory, palaceFile } from "./float-history.mjs?v=21";
 import {
   arr,
   str,
@@ -193,7 +194,11 @@ function select(ctx, f) {
     f.lines = [];
     f.storyGroups = [];
   }
-  if (ctx.to !== "float" && ctx.from === "float" && o.storyMode !== "story") {
+  if (ctx.from === "float" && ctx.to === "sully") {
+    applyHistory(f, ctx.history, o, keep, match, ctx.notes);
+    delete ctx.history;
+    delete f.historyKV;
+  } else if (ctx.to !== "float" && ctx.from === "float" && o.storyMode !== "story") {
     for (const [key, turns] of f.offline) {
       const sid = key.slice("ai_phone_chat_offline_turns:".length);
       if (!ids.has(sid)) continue;
@@ -349,8 +354,28 @@ export async function transfer(data, h) {
   const f = await load(ctx, file, data.space);
   if (f.names) return { type: "spaces", names: f.names, from: ctx.from };
   const original = count(f);
+  if (ctx.from === "float" && (to === "sully" || data.action === "scan")) {
+    ctx.history = floatHistory(
+      f,
+      links(f).actor,
+      ctx.now,
+      data.action === "scan",
+      data.action !== "scan" &&
+        !["palace", "summaries"].includes(options.memoryMode) &&
+        options.storyDates === true &&
+        options.storyMode !== "offline" &&
+        (!options.modules || options.modules.includes("story")),
+    );
+    if (data.action !== "scan") {
+      const i = ctx.history.info;
+      original.memories = i.base + i.story + i.offline;
+      if (["palace", "summaries"].includes(options.memoryMode))
+        return palaceFile(f, ctx.history, options, ctx.now);
+    }
+  }
   if (data.action === "scan")
     return {
+      history: ctx.history?.info,
       type: "scan",
       from: ctx.from,
       counts: original,

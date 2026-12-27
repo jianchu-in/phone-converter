@@ -1,3 +1,4 @@
+import { historyKey, memoryPair } from "./float-history.mjs?v=21";
 const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 // SullyOS is unrelated to the older 糯叽机 gzip format. Read only known tables.
 // All IDs are joined by source keys, never by a display name.
@@ -96,7 +97,11 @@ async function readFloat(ctx) {
       }
       if (source.type === "kv") {
         for (const { key, value } of source.records)
-          if (kvKeys.includes(key) || key.startsWith("ai_phone_chat_offline_turns:"))
+          if (
+            kvKeys.includes(key) ||
+            key.startsWith("ai_phone_chat_offline_turns:") ||
+            ((ctx.action === "scan" || ctx.to === "sully") && historyKey(key))
+          )
             kv.set(key, typeof value === "string" ? parse(value, key) : value);
       } else if (source.type === "indexeddb" && Object.hasOwn(floatTables, source.dbName)) {
         if (source.error) throw Error(source.dbName + " 在导出时读取失败，请重新备份");
@@ -130,6 +135,8 @@ async function readFloat(ctx) {
     apis: list(kv.get(kvKeys[3])),
     voices: list(kv.get(kvKeys[4])),
     imageSettings: kv.get(kvKeys[5]),
+    historyKV: kv,
+    hasMemory: counts.has("memory"),
     offline: [...kv].filter(([k]) => k.startsWith("ai_phone_chat_offline_turns:")),
     bindings: kv.get(kvKeys[2]) || {},
     contacts: tables.get("AiPhoneChatDB.contacts") || [],
@@ -444,10 +451,28 @@ async function toSully(ctx, f) {
   }
   if (f.users.length > 1) ctx.notes.push("多个 Float 身份取默认档案，角色单独绑定的人设转为补充设定。");
   const actors = index(characters, "角色");
+  const nodes = [],
+    nodeIds = new Set();
+  let storyCount = 0,
+    offlineCount = 0;
   for (const m of f.memories) {
     const c = actors.get(str(m.characterId));
     if (!c || !str(m.content)) {
       stats.skipped++;
+      continue;
+    }
+    if (ctx.from === "float") {
+      const { fragment, node } = memoryPair(m, now);
+      if (nodeIds.has(node.id)) throw Error("同一角色的记忆编号重复，请检查备份分片");
+      nodeIds.add(node.id);
+      if (ctx.options.memoryMode !== "traditional") {
+        fragment.palaceMemoryId = node.id;
+        nodes.push(node);
+      }
+      c.memories.push(fragment);
+      if (m.kind === "story") storyCount++;
+      if (m.kind === "offline") offlineCount++;
+      stats.memory++;
       continue;
     }
     c.memories.push({
@@ -581,12 +606,26 @@ async function toSully(ctx, f) {
     });
     stats.lines++;
   }
+  for (const message of f.dateMessages || []) messages.push(message);
+  if (ctx.from === "float") {
+    ctx.notes.push(
+      `神经链接写入 ${stats.memory} 条（长期及核心 ${stats.memory - storyCount - offlineCount} · 剧情摘要 ${storyCount} · 线下摘要 ${offlineCount}）。记忆宫殿另存 ${nodes.length} 条文字。`,
+    );
+    ctx.notes.push(
+      `见面 → 剧情 ${stats.lines} 条正文（含独立见面） · 陪伴 → 见面记录 ${f.dateMessages.length} 条。多人按参与角色分别计数。`,
+    );
+    if (nodes.length)
+      ctx.notes.push(
+        "未代开记忆宫殿。请在糯米机启用对应角色后查看；重建向量可能产生接口费用。整包已含宫殿文字，请勿再补录相同内容。",
+      );
+  }
   messages.sort((a, b) => a.timestamp - b.timestamp || (a.order ?? 0) - (b.order ?? 0));
   messages.forEach((m, i) => {
     m.id = i + 1;
     delete m.order;
   });
   const data = { userProfile, characters, groups, worldbooks, messages, storyTheaters: stories };
+  if (nodes.length) data.memoryNodes = nodes;
   if (f.posts.length) {
     const comments = byParent(f.comments, "postId"),
       posts = [],
@@ -648,7 +687,7 @@ async function toSully(ctx, f) {
     characters: characters.length,
     groups: groups.length,
     books: worldbooks.length,
-    messages: messages.length - stats.lines,
+    messages: messages.length - stats.lines - (f.dateMessages?.length || 0),
     stories: stories.length,
     posts: f.posts.length,
   });
