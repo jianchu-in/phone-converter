@@ -92,3 +92,75 @@ test("raw v5 JSON and gzip work, arbitrary gzip explains recovery", async () => 
   const r = await run({ action: "scan", file: new Blob([gzipSync(JSON.stringify({ characters }))]) });
   assert.match(r.message, /糯叽机 JSON 恢复/);
 });
+
+test("multiple group rows for one account are merged, repeated groups appear once", async () => {
+  const g = {id:"g1",name:"第一组",members:["a","b"]};
+  const nuoFiles = [
+    json("characters", characters),
+    json("users", [{ id: 1, uid: "u", name: "甲" }, { id: 1, uid: "u", name: "甲", _rev: 2 }]),
+    json("groupChats", [
+      {userId:"u",groups:[g]}, {userId:1,groups:[g]}, {userId:"u",id:"g2",name:"第二组",members:["a"]},
+    ]),
+    json("messages", [{...msg(1), characterId:"g1",userId:"u"}, {...msg(2),groupId:"g2",userId:1}]),
+  ];
+  const scan = await run({action:"scan",nuoFiles});
+  assert.equal(scan.type, "scan");
+  assert.equal(scan.counts.groups, 2);
+  assert.equal(scan.counts.messages, 2);
+  assert.equal(scan.partial, false);
+  const result = await run({nuoFiles,to:"float"});
+  const check = await run({action:"scan",file:new Blob([result.buffer])});
+  assert.equal(check.counts.groups, 2);
+  assert.equal(check.counts.messages, 2);
+});
+
+test("multiple profiles select one owner, same group and message ids stay separate", async () => {
+  const nuoFiles = [
+    json("characters", [{...characters[0],userId:1}, {...characters[1],userId:2}, {id:"shared",name:"共享"}]),
+    json("users", [{id:1,uid:"secret-A",name:"甲"}, {id:2,uid:"secret-B",name:"乙"}]),
+    json("groupChats", [1,2].map((userId) => ({userId,groups:[{id:"g", name:"组"+userId}]}))),
+    json("messages", [
+      {...msg(1),userId:"secret-A"}, {...msg(1),userId:"secret-B",characterId:"g"},
+      {...msg(2),characterId:"shared"},
+    ]),
+    json("summaryEntries", [1,2].map((userId) => ({userId,summary:"摘要"+userId}))),
+    json("userPosts", [{userId:2,note:"仅乙"}]),
+    json("imageStore", [{id:7,userId:2,data:"wrong"},{id:7,userId:1,data:"right"}]),
+  ];
+  const first = await run({action:"scan",nuoFiles});
+  assert.equal(first.type,"accounts");
+  assert.equal(first.accounts.length,3);
+  assert.doesNotMatch(first.diagnostic,/secret|甲|乙/);
+  const options = {account:"account:secret-A", light:true};
+  const db = await readNuoFiles({...context,options},nuoFiles);
+  assert.equal(db.users[0].name,"甲");
+  assert.deepEqual(db.characters.map((v) => v.id),["a","shared"]);
+  assert.deepEqual(db.imageStore.map((v) => v.data),["right"]);
+  assert.equal(db.messages.length,1);
+  assert.equal(db.messages[0].userId,"secret-A");
+  assert.equal(db.groupChats[0].groups[0].name,"组1");
+  assert.equal(db.userPosts.length,0);
+  assert.deepEqual(db.summaryEntries.map((v) => v.summary),["摘要1"]);
+  const unmarked = await readNuoFiles({...context,options:{account:"account:"}},nuoFiles);
+  assert.equal(unmarked.messages.length,1);
+  assert.deepEqual(unmarked.users,[]);
+  assert.deepEqual(unmarked.groupChats,[]);
+  const result = await run({nuoFiles,to:"float",options:{account:"account:secret-B"}});
+  assert.equal(result.type,"done",result.message);
+  assert.equal(result.counts.messages,1);
+  assert.equal(result.counts.groups,1);
+});
+
+test("unmatched records require explicit confirmation before partial recovery", async () => {
+  const nuoFiles = [json("characters",characters),json("messages",[
+    msg(1),msg(1),{...msg(2),sender:null},{...msg(3),characterId:"missing"},
+  ])];
+  const scan = await run({action:"scan",nuoFiles});
+  assert.equal(scan.partial,true);
+  assert.equal(scan.counts.messages,1);
+  assert.match(scan.diagnostic,/找不到对应会话 1 条，缺少发送方 1 条，重复编号 1 条/);
+  assert.equal((await run({nuoFiles,to:"float"})).type,"error");
+  const result = await run({nuoFiles,to:"float",options:{allowPartial:true}});
+  assert.equal(result.type,"done");
+  assert.equal(result.counts.messages,1);
+});

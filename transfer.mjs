@@ -129,6 +129,7 @@ async function load(ctx, file, space, nuoFiles) {
     if (nuoFiles) {
       const { readNuoFiles } = await import("./nuo-files.mjs");
       db = await readNuoFiles(ctx, nuoFiles);
+      if (db.accounts) return db;
     } else {
       const root = json ?? JSON.parse(ctx.gzip.ungzip(new Uint8Array(await file.arrayBuffer()), { to: "string" }));
       db = root?.data?.structuredDB ?? root?.structuredDB;
@@ -363,6 +364,7 @@ export async function transfer(data, h) {
   };
   const file = data.file || new Blob([data.buffer]);
   const f = await load(ctx, file, data.space, data.nuoFiles);
+  if (f.accounts) return { type: "accounts", ...f };
   if (f.names) return { type: "spaces", names: f.names, from: ctx.from };
   const original = count(f);
   if (ctx.from === "float" && (to === "sully" || data.action === "scan")) {
@@ -387,7 +389,7 @@ export async function transfer(data, h) {
   if (data.action === "scan")
     return {
       history: ctx.history?.info,
-      ...(data.nuoFiles ? { notes: ctx.notes, diagnostic: ctx.diagnostic } : {}),
+      ...(data.nuoFiles ? { notes: ctx.notes, diagnostic: ctx.diagnostic, partial: !!ctx.partial } : {}),
       type: "scan",
       from: ctx.from,
       counts: original,

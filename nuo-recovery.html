@@ -26,6 +26,10 @@ label{display:block;margin:8px 0}
 pre,#status{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}
 pre{padding:12px;background:#f1f6ff;border-radius:10px}
 progress{width:100%}
+select{width:100%;padding:12px;color:#193559;border-radius:10px;background:#f6faff;border:1px solid #acc9ef;font:inherit}
+#partial{color:#8a480e}
+#accountBox{margin:12px 0}
+#accountBox label{font-weight:600}
 #error{color:#993c1d}
 #stats{font-size:18px;font-weight:bold}
 #check{padding:10px 13px;background:#fff6e6;border-radius:12px;color:#805022;font-size:14px;white-space:pre-wrap}
@@ -36,22 +40,27 @@ footer{text-align:center}
 </head>
 <body>
 <main>
-<header><strong><a style="padding:0;background:none;color:inherit" href="./" aria-label="返回 yumo站">‹ yumo站</a></strong>仅在本机处理 · 文件不会上传</header>
+<header><strong><a style="padding:0;background:none;color:inherit" href="./" aria-label="返回 yumo站">‹ yumo站</a></strong>恢复版 2.1 · 仅在本机处理</header>
 <h1>糯叽机 <span>→</span> Float</h1>
 <p>从 GitHub 下载的 JSON 恢复资料。先试读，再决定是否生成 Float 备份。</p>
 <section>
 <h2>1　选取原始 JSON</h2>
-<p>请保留原目录和文件名，只选同一账号、同一次备份。不要重新压缩。文件较多时，建议在电脑上用 Chrome 或 Edge 打开。</p>
+<p>请保留原目录和文件名，选择同一次备份的完整文件夹。如有多个账号，试读后可分别选择。不要重新压缩。文件较多时，建议在电脑上用 Chrome 或 Edge 打开。</p>
 <input id="folder" type="file" webkitdirectory multiple hidden>
 <input id="files" type="file" accept=".json" multiple hidden>
 <div class="actions"><button id="chooseFolder" class="primary">选择备份文件夹</button><button id="chooseFiles">多选 JSON 文件</button></div>
 <p id="selection"></p>
+<div id="accountBox" hidden>
+<label for="account">选择要恢复的账号</label>
+<select id="account"></select>
+<small>每次只生成一个账号的备份。账号名称仅在本机显示，请勿发送此页截图。可切换账号重新试读。</small>
+</div>
 <progress hidden max="100"></progress>
 <div id="status" role="status"></div>
 <div id="error" role="alert"></div>
 <details id="support" hidden>
 <summary>查看可反馈给站长的结构摘要</summary>
-<p>只含文件数量和预设的结构标签。若识别有误，请复制下方摘要，不要发送原文件、角色名、聊天内容、密钥或仓库地址。</p>
+<p>只含数量和预设的结构标签。若识别有误，请复制下方摘要，不要发送原文件、角色名、聊天内容、密钥或仓库地址。</p>
 <pre id="summary"></pre>
 <button id="copy">复制结构摘要</button>
 </details>
@@ -61,6 +70,7 @@ footer{text-align:center}
 <div id="stats"></div>
 <p id="names"></p>
 <p id="check"></p>
+<label id="partial" hidden><input type="checkbox" id="allowPartial"> 我已核对数量，同意跳过上面列出的异常记录，仅恢复可匹配的内容</label>
 <label><input type="checkbox" id="light" checked> 轻量搬家，保留头像，去掉聊天和动态图片</label>
 <small>仅尝试恢复能识别的 v5 数据表。剧情转入剧情模块，不迁移 API 方案、论坛、音视频原件及壁纸。</small>
 <div class="actions"><button id="convert" class="primary">生成 Float 备份</button></div>

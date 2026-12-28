@@ -46,7 +46,7 @@ async function updateAnnouncements(button, body) {
 $("#nuoTemplate").onclick = () => {
   const draft = $("#announcement");
   if (draft.value.trim() && !confirm("替换当前公告草稿？")) return;
-  draft.value = "从 GitHub 下载了多份糯叽机 JSON 的朋友，可以在搬家页将原手机选为「糯叽机」，点击「糯叽机 JSON 恢复」，在电脑上直接选择原始文件夹试读，无需自己压缩。请保留原文件，先核对角色和聊天数量，再在空白 Float 环境试导。若识别不全，可以通过「我的 → 问题反馈与许愿」发来工具生成的结构摘要，请不要发送备份和聊天内容。";
+  draft.value = "从 GitHub 下载了多份糯叽机 JSON 的朋友，可以在搬家页将原手机选为「糯叽机」，点击「糯叽机 JSON 恢复」，在电脑上直接选择原始文件夹试读，无需自己压缩。若出现多个账号，请按聊天数量和名称选择。请保留原文件，先核对角色和聊天数量，再在空白 Float 环境试导。若识别不全，可以通过「我的 → 问题反馈与许愿」发来工具生成的结构摘要，请不要发送备份和聊天内容。";
   draft.focus();
 };
 $("#publish").onclick = () => {
