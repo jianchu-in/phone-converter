@@ -27,11 +27,18 @@ pre,#status{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 
 pre{padding:12px;background:#f1f6ff;border-radius:10px}
 progress{width:100%}
 select{width:100%;padding:12px;color:#193559;border-radius:10px;background:#f6faff;border:1px solid #acc9ef;font:inherit}
+#mapping section{margin:10px 0;padding:12px 15px;border-radius:12px;box-shadow:none;background:#f6faff;overflow-wrap:anywhere}
+#mapping small{display:block;margin-top:3px}
+#mapping p{margin:4px 0 0;font-size:15px}
+#manual{background:#f6f9ff;padding:14px;border-radius:12px}
+#manual h3{margin:0;font-size:16px}
+#manual label{overflow-wrap:anywhere}
+#rescan{width:100%}
 #partial{color:#8a480e}
 #accountBox{margin:12px 0}
 #accountBox label{font-weight:600}
 #error{color:#993c1d}
-#stats{font-size:18px;font-weight:bold}
+#stats{font-size:16px;font-weight:bold;text-wrap:balance}
 #check{padding:10px 13px;background:#fff6e6;border-radius:12px;color:#805022;font-size:14px;white-space:pre-wrap}
 details{margin-top:16px}
 footer{text-align:center}
@@ -40,20 +47,20 @@ footer{text-align:center}
 </head>
 <body>
 <main>
-<header><strong><a style="padding:0;background:none;color:inherit" href="./" aria-label="返回 yumo站">‹ yumo站</a></strong>恢复版 2.1 · 仅在本机处理</header>
+<header><strong><a style="padding:0;background:none;color:inherit" href="./" aria-label="返回 yumo站">‹ yumo站</a></strong>恢复版 2.2 · 仅在本机处理</header>
 <h1>糯叽机 <span>→</span> Float</h1>
 <p>从 GitHub 下载的 JSON 恢复资料。先试读，再决定是否生成 Float 备份。</p>
 <section>
 <h2>1　选取原始 JSON</h2>
-<p>请保留原目录和文件名，选择同一次备份的完整文件夹。如有多个账号，试读后可分别选择。不要重新压缩。文件较多时，建议在电脑上用 Chrome 或 Edge 打开。</p>
+<p>请保留原目录和文件名，选择同一次备份的完整文件夹。多个用户可一起恢复，每个角色会绑定对应的用户身份。不要重新压缩。文件较多时，建议在电脑上用 Chrome 或 Edge 打开。</p>
 <input id="folder" type="file" webkitdirectory multiple hidden>
 <input id="files" type="file" accept=".json" multiple hidden>
 <div class="actions"><button id="chooseFolder" class="primary">选择备份文件夹</button><button id="chooseFiles">多选 JSON 文件</button></div>
 <p id="selection"></p>
 <div id="accountBox" hidden>
-<label for="account">选择要恢复的账号</label>
+<label for="account">恢复范围</label>
 <select id="account"></select>
-<small>每次只生成一个账号的备份。账号名称仅在本机显示，请勿发送此页截图。可切换账号重新试读。</small>
+<small>合并时，多个用户共用的角色会按身份分成独立角色卡，分别保留聊天和记忆。也可以只选一个用户。请勿分享含姓名的截图。</small>
 </div>
 <progress hidden max="100"></progress>
 <div id="status" role="status"></div>
@@ -69,6 +76,13 @@ footer{text-align:center}
 <h2>2　核对识别结果</h2>
 <div id="stats"></div>
 <p id="names"></p>
+<div id="mapping"></div>
+<div id="manual" hidden>
+<h3>手动指定用户</h3>
+<small>以下角色没有明确的用户标记。请选择对应身份，或保留在单独的「待核对」身份中。</small>
+<div id="assign"></div>
+<button id="rescan" hidden>按新绑定重新核对</button>
+</div>
 <p id="check"></p>
 <label id="partial" hidden><input type="checkbox" id="allowPartial"> 我已核对数量，同意跳过上面列出的异常记录，仅恢复可匹配的内容</label>
 <label><input type="checkbox" id="light" checked> 轻量搬家，保留头像，去掉聊天和动态图片</label>
@@ -77,7 +91,7 @@ footer{text-align:center}
 </section>
 <section id="result" hidden>
 <h2>3　保存并试导</h2>
-<p>请先备份 Float 现有数据。恢复可能覆盖原内容，请在空白环境中试导 ZIP，核对角色、聊天归属、时间和记忆。</p>
+<p>请先备份 Float 现有数据。新版生成的是整包，重复导入可能覆盖或重复已有记录。请在空白环境中试导 ZIP，核对角色、聊天归属、时间和记忆。</p>
 <div class="actions"><a id="save" class="primary">下载 Float ZIP</a></div>
 <details><summary>查看转换报告</summary><pre id="report"></pre></details>
 </section>

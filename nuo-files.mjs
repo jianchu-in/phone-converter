@@ -1,7 +1,9 @@
+import { splitNuo } from "./nuo-accounts.mjs";
+
 // Only merge recognisable v5 tables from one snapshot. Never concatenate raw JSON
 // or infer a person's identity from their name, a filename or a position.
 const tables = [
-  "characters", "messages", "users", "groupChats", "imageStore", "stickerStore",
+  "characters", "messages", "users", "chatSettings", "groupChats", "imageStore", "stickerStore",
   "worldBooks", "memory", "summaryEntries", "tmSessions", "tmStories", "userPosts",
   "globalSettings", "forumData", "forumItems",
 ];
@@ -72,9 +74,9 @@ function selectAccount(db, ctx, stats) {
     aliases.set(key, aliases.has(key) && aliases.get(key) !== owner ? null : owner);
   };
   for (const u of db.users || []) {
-    const owner = id(u.uid) || id(u.userId) || id(u.id);
+    const owner = id(u.uid) || id(u.userId) || id(u.id) || id(u._id);
     if (!owner) continue;
-    for (const alias of [u.uid, u.userId, u.id]) claim(id(alias), owner);
+    for (const alias of [u.uid, u.userId, u.id ?? u._id]) claim(id(alias), owner);
     const prev = profiles.get(owner);
     if (!prev || Number(u._rev) > Number(prev._rev || 0)) profiles.set(owner, u);
   }
@@ -83,7 +85,7 @@ function selectAccount(db, ctx, stats) {
     return aliases.has(key) ? aliases.get(key) ?? "" : key;
   };
   const owners = new Set(profiles.keys());
-  const scoped = ["messages", "groupChats", "characters", "memory", "summaryEntries",
+  const scoped = ["messages", "chatSettings", "groupChats", "characters", "memory", "summaryEntries",
     "tmSessions", "tmStories", "userPosts", "worldBooks"];
   const counts = new Map();
   let unmarked = 0;
@@ -108,14 +110,17 @@ function selectAccount(db, ctx, stats) {
   // Unmarked messages may be reviewed on their own, never copied to every account.
   if (unmarked) owners.add("");
   const choices = [...owners].sort((a, b) => (counts.get(b) || 0) - (counts.get(a) || 0));
+  ctx.accountMenu = choices.map((key, i) => ({
+    value: "account:" + key,
+    label: (key ? "用户 " + (i + 1) + (profiles.get(key)?.name ? " · " + profiles.get(key).name : "")
+      : "未标明用户（单独查看）") + " · 聊天 " + (counts.get(key) || 0) + " 条",
+  }));
+  if (ctx.options.account === "all")
+    return { parts: splitNuo(db, ctx, choices, profiles, ownerOf) };
   const selected = choices.find((key) => ctx.options.account === "account:" + key);
   if (selected === undefined) {
     if (ctx.action !== "scan") throw Error("发现多个用户，请先选择要恢复的账号。");
-    return choices.map((key, i) => ({
-      value: "account:" + key,
-      label: (key ? "账号 " + (i + 1) + (profiles.get(key)?.name ? " · " + profiles.get(key).name : "")
-        : "未标明账号（单独查看）") + " · 聊天 " + (counts.get(key) || 0) + " 条",
-    }));
+    return ctx.accountMenu;
   }
   const profile = profiles.get(selected);
   db.users = profile ? [profile] : [];
@@ -232,36 +237,53 @@ export async function readNuoFiles(ctx, input) {
     db.messages ??= [];
     stats.push(`用户记录 ${db.users?.length || 0} 条，群聊表记录 ${db.groupChats?.length || 0} 条，角色 ${db.characters?.length || 0} 个，聊天 ${db.messages.length} 条。`);
     if (!db.characters?.length) throw Error("没有识别到非空的角色表。请确认已选中整份备份，保留原目录和文件名。");
-    const accounts = selectAccount(db, ctx, stats);
-    if (accounts) return { accounts, diagnostic: summary() };
-    if (!db.characters.length) throw Error("该账号没有可用的角色，请选择其他账号。");
-    collectChats(db, ctx, stats);
+    const result = selectAccount(db, ctx, stats);
+    if (Array.isArray(result)) return { accounts: result, diagnostic: summary() };
+    const parts = result?.parts || [db];
+    if (!result && !db.characters.length) throw Error("该账号没有可用的角色，请选择其他账号。");
     // Preserve source order on ties, regardless of browser selection order.
     const time = (m) => {
       const t = m.timestamp || m.time;
       return Number(t) || Date.parse(t);
     };
-    if (db.messages?.every((m) => Number.isFinite(time(m))))
-      db.messages.sort((a, b) => time(a) - time(b));
-    // In light mode retain avatar data only, even when image shards came first.
-    if (!scan && light && imageFiles.size) {
-      const refs = new Set([...db.characters, ...(db.users || [])].map((row) => {
+    const avatars = new Map();
+    for (const part of parts) {
+      collectChats(part, ctx, stats);
+      if (part.messages.every((m) => Number.isFinite(time(m))))
+        part.messages.sort((a, b) => time(a) - time(b));
+      if (scan || !light || !imageFiles.size) continue;
+      part.imageStore = [];
+      for (const row of [...part.characters, ...part.users]) {
         const ref = row.imageRef || row.avatarRef || row.avatar;
-        return id(ref?.id ?? ref?.ref ?? ref?.imageRef ?? ref);
-      }).filter((v) => v && !/^(data:|https?:)/i.test(v)));
-      db.imageStore = [];
-      for (const i of imageFiles) {
-        if (!refs.size) break;
-        const entries = unpack(await read(files[i], i), files[i]);
-        for (const [key, rows] of entries) if (key === "imageStore")
-          for (const row of rows) if ((!ctx.acceptImage || ctx.acceptImage(row)) && refs.delete(id(row?.id))) db.imageStore.push(row);
+        const key = id(ref?.id ?? ref?.ref ?? ref?.imageRef ?? ref);
+        if (!key || /^(data:|https?:)/i.test(key)) continue;
+        if (!avatars.has(key)) avatars.set(key, new Set());
+        avatars.get(key).add(part);
+      }
+    }
+    // A single extra pass retains only the avatars belonging to each profile.
+    for (const i of imageFiles) {
+      if (!avatars.size) break;
+      for (const [key, rows] of unpack(await read(files[i], i), files[i])) {
+        if (key !== "imageStore") continue;
+        for (const row of rows) {
+          const targets = avatars.get(id(row?.id));
+          if (!targets) continue;
+          for (const part of targets) {
+            const accepts = part.accepts || ctx.acceptImage;
+            if (accepts && !accepts(row)) continue;
+            part.imageStore.push(row);
+            targets.delete(part);
+          }
+          if (!targets.size) avatars.delete(id(row.id));
+        }
       }
     }
     ctx.diagnostic = summary();
     ctx.notes.push("共 " + files.length + " 个 JSON，识别 " + used + " 个，未识别 " + (files.length - used) +
       " 个（空数组 " + empty + " 个，其他结构 " + (files.length - used - empty) + " 个）。请核对角色和聊天数量，未识别的文件不会迁移。");
-    if (!db.messages?.length) ctx.notes.push("未识别到聊天记录。若原本有聊天，请暂停导入。");
-    return db;
+    if (!parts.some((part) => part.messages.length)) ctx.notes.push("未识别到聊天记录。若原本有聊天，请暂停导入。");
+    return result || db;
   } catch (error) {
     error.diagnostic = summary();
     throw error;

@@ -136,7 +136,11 @@ async function load(ctx, file, space, nuoFiles) {
       if (!Array.isArray(db?.characters))
         throw Error("缺少糯叽机角色表。若来自 GitHub，请用「糯叽机 JSON 恢复」选择原始文件夹，无需自行打包为 .gz。");
     }
-    f = fromNuo({ ...ctx, imagesOf: ctx.lookupImages }, db);
+    ctx.imagesOf = ctx.lookupImages;
+    if (db.parts && nuoFiles) {
+      const { fromNuoAccounts } = await import("./nuo-accounts.mjs");
+      f = fromNuoAccounts(ctx, db.parts);
+    } else f = fromNuo(ctx, db);
   } else if (ctx.from === "link")
     f = await fromLink(ctx, json || JSON.parse(await ctx.zip.file("link-backup.json").async("string")));
   else f = await ctx.ephone(json, { ...ctx.options, keyMode: "full" });
@@ -389,7 +393,10 @@ export async function transfer(data, h) {
   if (data.action === "scan")
     return {
       history: ctx.history?.info,
-      ...(data.nuoFiles ? { notes: ctx.notes, diagnostic: ctx.diagnostic, partial: !!ctx.partial } : {}),
+      ...(data.nuoFiles ? {
+        notes: ctx.notes, diagnostic: ctx.diagnostic, partial: !!ctx.partial,
+        accountMenu: ctx.accountMenu, identitySummary: ctx.identitySummary, manualRoles: ctx.manualRoles, identityChoices: ctx.identityChoices,
+      } : {}),
       type: "scan",
       from: ctx.from,
       counts: original,

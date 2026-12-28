@@ -164,3 +164,74 @@ test("unmatched records require explicit confirmation before partial recovery", 
   assert.equal(result.type,"done");
   assert.equal(result.counts.messages,1);
 });
+
+test("all identities share a Float ZIP but retain separate characters, groups and memories", async () => {
+  const users = [{id:1,uid:"user-a",name:"小一"}, {id:2,uid:"user-b",name:"小二"}];
+  const nuoFiles = [
+    json("users", users),
+    json("characters", [...characters, {id:"c",name:"丙",userId:1}]),
+    json("chatSettings", [{userId:2,characterId:"b"}]),
+    json("groupChats", users.map((u) => ({userId:u.uid,groups:[{id:"g", members:["a"]}]}))),
+    json("messages", users.flatMap((u) => [
+      {...msg(1),userId:u.uid},
+      {...msg(3),userId:u.id,replyTo:{id:1}},
+      {...msg(4),userId:u.uid,groupId:"g",sender:"them",senderCharacterId:"a"},
+    ])),
+    json("summaryEntries", users.map((u) => ({id:1,userId:u.id,characterId:"a",summary:"记忆"+u.name}))),
+    json("tmSessions", users.map((u) => ({_id:1,userId:u.id,characterId:"a"}))),
+    json("tmStories", users.map((u) => ({_id:1,userId:u.uid,sessionId:1,role:"user",content:"剧情"+u.name}))),
+    json("worldBooks", [{id:1,title:"共享",isGlobal:true,entries:[]}]),
+  ];
+  const opts = {nuoFiles, to:"float", options:{account:"all", light:true,storyMode:"story"}};
+  const scan = await run({...opts,action:"scan"});
+  assert.equal(scan.type,"scan",scan.message);
+  assert.deepEqual(scan.identitySummary, [
+    {name:"小一",roles:["甲","丙"],messages:3,memories:1,groups:1},
+    {name:"小二",roles:["甲","乙"],messages:3,memories:1,groups:1},
+  ]);
+  assert.doesNotMatch(scan.diagnostic,/小一|小二|甲|乙|user-a|user-b/);
+  const output = await run(opts);
+  assert.equal(output.type,"done",output.message);
+  const check = await run({action:"scan",file:new Blob([output.buffer])});
+  assert.equal(check.from,"float",check.message);
+  for (const [k,v] of Object.entries({characters:4,messages:6,groups:2,memories:2,lines:2,books:1}))
+    assert.equal(check.counts[k],v,k);
+  assert.equal(new Set(check.actors.map(([k])=>k)).size,4);
+});
+
+test("unassigned cards and ambiguous chats never default to the first user", async () => {
+  const nuoFiles = [
+    json("users", [{id:1,name:"用户甲"},{id:2,name:"用户乙"}]),
+    json("characters", characters),
+    json("messages", [{...msg(1),userId:1},{...msg(1),userId:2},msg(1),msg(2)]),
+  ];
+  const scan = (assignments) => run({action:"scan",nuoFiles,options:{account:"all",assignments}});
+  const before = await scan([]);
+  assert.deepEqual(before.manualRoles,[{id:"b",name:"乙",owner:""}]);
+  assert.deepEqual(before.identitySummary.map((s)=>s.messages),[1,1,2]);
+  const after = await scan([["b","2"],["a","1"]]);
+  assert.deepEqual(after.identitySummary.map((s)=>s.roles),[["甲"],["甲","乙"],["甲"]]);
+  assert.deepEqual(after.identitySummary.map((s)=>s.messages),[1,2,1]);
+  assert.equal(after.identitySummary[2].name,"待核对");
+});
+
+test("context from chatSettings connects untagged messages and memory to one identity",async()=>{
+  const nuoFiles = [json("characters",characters), json("users",[{id:"1",name:"甲方"},{id:"2",name:"乙方"}]),
+    json("chatSettings",[{userId:1,characterId:"b"},{userId:2,characterId:"a"}]),
+    json("messages",[msg(1),msg(2),msg(3)]),json("memory",[{characterId:"a",episodeSummary:"记忆"}])];
+  const r = await run({action:"scan",nuoFiles,options:{account:"all"}});
+  assert.deepEqual(r.identitySummary.map((v)=>[v.name,v.roles,v.messages,v.memories]),
+    [["甲方",["乙"],1,0],["乙方",["甲"],2,1]]);
+});
+
+test("one source card serving two identities splits, account-local cards stay distinct", async () => {
+  const users = [{id:"u",name:"甲方"}, {id:"v",name:"乙方"}];
+  const data = [json("users",users), json("messages",users.map((u)=>({...msg(1),userId:u.id})))];
+  const scan = (cards) => run({action:"scan",nuoFiles:[...data,json("characters",cards)],options:{account:"all"}});
+  const shared = await scan([{id:"a",name:"同一角色",userId:"u"}]);
+  assert.equal(shared.partial,false);
+  assert.deepEqual(shared.identitySummary.map((s)=>s.roles),[["同一角色"],["同一角色"]]);
+  const distinct = await scan([{id:"a",name:"角色甲",userId:"u"},{id:"a",name:"角色乙",userId:"v"}]);
+  assert.equal(distinct.partial,false);
+  assert.deepEqual(distinct.identitySummary.map((s)=>s.roles),[["角色甲"],["角色乙"]]);
+});
