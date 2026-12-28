@@ -45,10 +45,11 @@ const labels = {
   apis: "API 方案",
 };
 const empty = () => ({ images: 0, missing: 0, plain: 0, skipped: 0, lines: 0, memory: 0 });
-async function load(ctx, file, space) {
-  const h = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+async function load(ctx, file, space, nuoFiles) {
+  const h = nuoFiles ? [] : new Uint8Array(await file.slice(0, 4).arrayBuffer());
   let json;
-  if (h[0] === 80 && h[1] === 75) {
+  if (nuoFiles) ctx.from = "nuo";
+  else if (h[0] === 80 && h[1] === 75) {
     ctx.zip = await ctx.Zip.loadAsync(await file.arrayBuffer());
     const z = ctx.zip;
     if (z.file("link-backup.json")) ctx.from = "link";
@@ -61,7 +62,8 @@ async function load(ctx, file, space) {
     ctx.from = "nuo";
   } else {
     json = JSON.parse(await file.text());
-    if (json?.snapshot && json.app === "LINK") ctx.from = "link";
+    if (json?.data?.structuredDB || json?.structuredDB) ctx.from = "nuo";
+    else if (json?.snapshot && json.app === "LINK") ctx.from = "link";
     else if (Array.isArray(json?.characters)) ctx.from = "sully";
     else if (
       ["chats", "qzonePosts", "npcs", "apiConfig"].some((k) => Array.isArray((json?.data || json)?.[k]))
@@ -123,8 +125,17 @@ async function load(ctx, file, space) {
       f.apis[0]
     )?.id;
   } else if (ctx.from === "nuo") {
-    const root = JSON.parse(ctx.gzip.ungzip(new Uint8Array(await file.arrayBuffer()), { to: "string" }));
-    f = fromNuo({ ...ctx, imagesOf: ctx.lookupImages }, root.data?.structuredDB);
+    let db;
+    if (nuoFiles) {
+      const { readNuoFiles } = await import("./nuo-files.mjs");
+      db = await readNuoFiles(ctx, nuoFiles);
+    } else {
+      const root = json ?? JSON.parse(ctx.gzip.ungzip(new Uint8Array(await file.arrayBuffer()), { to: "string" }));
+      db = root?.data?.structuredDB ?? root?.structuredDB;
+      if (!Array.isArray(db?.characters))
+        throw Error("缺少糯叽机角色表。若来自 GitHub，请用「糯叽机 JSON 恢复」选择原始文件夹，无需自行打包为 .gz。");
+    }
+    f = fromNuo({ ...ctx, imagesOf: ctx.lookupImages }, db);
   } else if (ctx.from === "link")
     f = await fromLink(ctx, json || JSON.parse(await ctx.zip.file("link-backup.json").async("string")));
   else f = await ctx.ephone(json, { ...ctx.options, keyMode: "full" });
@@ -351,7 +362,7 @@ export async function transfer(data, h) {
     stats: empty(),
   };
   const file = data.file || new Blob([data.buffer]);
-  const f = await load(ctx, file, data.space);
+  const f = await load(ctx, file, data.space, data.nuoFiles);
   if (f.names) return { type: "spaces", names: f.names, from: ctx.from };
   const original = count(f);
   if (ctx.from === "float" && (to === "sully" || data.action === "scan")) {
@@ -376,6 +387,7 @@ export async function transfer(data, h) {
   if (data.action === "scan")
     return {
       history: ctx.history?.info,
+      ...(data.nuoFiles ? { notes: ctx.notes, diagnostic: ctx.diagnostic } : {}),
       type: "scan",
       from: ctx.from,
       counts: original,

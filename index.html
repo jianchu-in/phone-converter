@@ -11,13 +11,14 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icon-180.png?v=20">
 <link rel="icon" href="./icon-192.png?v=20">
-<link rel="stylesheet" href="./style.css?v=20">
-<script type="module" src="./main.js?v=21"></script>
+<link rel="stylesheet" href="./style.css?v=23">
+<script type="module" src="./main.js?v=23"></script>
 </head>
 <body>
 <main>
 <header><div class="logo"><img src="./brand.svg" alt="yumo站"> <i>2.0</i></div>
 <button id="guide"><svg viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>如何搬家</button></header>
+<button id="newMail" aria-live="polite" hidden></button>
 <section id="move">
 <div class="hero"><div><small>PHONE TRANSFER</small><h1>小手机搬家</h1><p>换个手机，带走回忆。</p></div><img src="./phone.svg" alt=""></div>
 <div class="heading"><h2>搬家方向</h2></div>
@@ -28,6 +29,7 @@
 <label class="pick"><input type="file" id="file" accept=".zip,.gz,.json,application/zip,application/json,application/gzip">
 <svg viewBox="0 0 56 50" aria-hidden="true"><defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#98c2ff"/><stop offset="1" stop-color="#ecf5ff"/></linearGradient></defs><g transform="rotate(7 28 25)" stroke-width="1" stroke="#9dbffa"><path d="M6 39V11Q6 8 10 8H20L24 12H46Q50 12 50 16V39Z" fill="url(#sky)"/><rect x="14" y="4" width="29" height="32" rx="3" fill="#fff"/><path d="M17 10h18M17 15h12" stroke="#e1eafa"/><path d="M5 19H18L22 23H49Q52 23 51 27L49 42Q49 45 45 45H10Q6 45 6 41L2 23Q2 19 5 19" fill="url(#sky)" opacity=".88"/></g></svg>
 <span><b id="title">选择备份</b><em id="hint"></em></span><span class="plus">＋</span></label>
+<a id="nuoRecovery" class="link" href="./nuo-recovery.html" hidden>糯叽机 JSON 恢复 · 从 GitHub 文件夹搬到 Float →</a>
 <section id="options" hidden>
 <div id="scan"></div>
 <label id="spaceRow" hidden>选择账号或空间<select id="space"></select></label>

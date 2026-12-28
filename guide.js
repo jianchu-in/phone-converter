@@ -1,7 +1,7 @@
 import { $, esc, modal, entry, copy, opt } from "./ui.js";
 import { apps, targets } from "./transfer.mjs?v=21";
 import { openVault } from "./vault.js";
-import { feedback } from "./feedback.js";
+import { feedback } from "./feedback.js?v=23";
 export const formats = {
   float: "常规或合并备份 · ZIP",
   sully: "整合或文字备份 · ZIP / JSON",
@@ -13,7 +13,7 @@ const help = {
   float:
     "勾选角色、聊天、设置与规则、社交内容、记忆、创作等需要的模块。想带图片请选择含聊天和朋友圈图片的合并备份，不能只选媒体包。",
   sully: "使用单空间整合或文字备份，或多空间 ZIP。需含角色。媒体专项不能单独搬家，文字包可能缺图。",
-  nuo: "请选择糯叽机原始 .json.gz 文件，无需解压。与糯米机 SullyOS 是不同项目。",
+  nuo: "原始 .json.gz 直接选择即可。从 GitHub 下载了多份 JSON 时，请在原手机选糯叽机，点「糯叽机 JSON 恢复」尝试搬到 Float，不要自行压缩。与糯米机 SullyOS 是不同项目。",
   link: "选择带有 link-backup.json 和媒体目录的原始 v2 ZIP 文件。线下消息按剧情整理，记忆仅提取有效事件正文。",
   ephone: "仅适配与 ePhone Legacy 数据表相同的 JSON。兔K机、330 不同版本可能不兼容。",
 };

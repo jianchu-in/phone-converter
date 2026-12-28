@@ -36,14 +36,14 @@ export function about(first = false) {
 }
 export function localTask(data, onProgress = () => {}) {
   return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL("./worker.js?v=21", import.meta.url), { type: "module" });
+    const worker = new Worker(new URL("./worker.js?v=22", import.meta.url), { type: "module" });
     worker.onmessage = ({ data: r }) => {
       if (r.type === "progress") {
         onProgress(r);
         return;
       }
       worker.terminate();
-      if (r.type === "error") reject(Error(r.message));
+      if (r.type === "error") reject(Object.assign(Error(r.message), { diagnostic: r.diagnostic }));
       else resolve(r);
     };
     worker.onerror = () => {

@@ -974,12 +974,12 @@ const helpers={ Zip:Vr, gzip:qr, progress:It, kv:We,store:zt,db:Ee,module:se,por
 if(typeof self!=="undefined") self.onmessage=async ({data})=>{
  try{
   if(data.docx){const {word}=await import("./word.mjs?v=20");return postMessage({type:"word",value:await word(Vr,data)})}
-  const {transfer}=await import("./transfer.mjs?v=21");
+  const {transfer}=await import("./transfer.mjs?v=22");
   const result=await transfer(data,helpers);
   if(result.buffer)postMessage(result,[result.buffer]);
   else postMessage(result);
  }catch(e){
-  postMessage({type:"error", message:e instanceof SyntaxError?"文件解析失败，可能不完整或格式不符。":e.message||"转换失败，请检查备份。"});
+  postMessage({type:"error", diagnostic:e.diagnostic, message:e instanceof SyntaxError?"文件解析失败，可能不完整或格式不符。":e.message||"转换失败，请检查备份。"});
  }
 };
 })();

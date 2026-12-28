@@ -1,4 +1,5 @@
-import { $, modal, close } from "./ui.js";
+import { $, modal } from "./ui.js";
+import { saveTicket } from "./inbox.js";
 async function screenshot(file) {
   if (!file) return "";
   if (file.size > 10 * 1024 * 1024 || !["image/jpeg", "image/png", "image/webp"].includes(file.type))
@@ -23,7 +24,7 @@ export function feedback() {
  <label>详细描述<textarea required maxlength="2500" rows="5" name="text" placeholder="遇到了什么问题，或者有什么愿望？"></textarea></label>
  <label>截图（选填）<input id="screenshot" type="file" accept="image/png,image/jpeg,image/webp"></label>
  <label>联系方式（选填）<input name="contact" maxlength="120" placeholder="小红书号、QQ 或邮箱"></label>
- <p>请勿填写小手机链接、邀请码、API 密钥及私人聊天，截图请先打码。不接受付费项目。提交后仅将本表内容发送给末末，不附带搬家文件。</p>
+ <p>请勿填写小手机链接、邀请码、API 密钥及私人聊天，截图请先打码。不接受付费项目。提交后仅将本表内容发送给末末，不附带搬家文件。回复凭据会保存在此浏览器。下次打开网站时可在「我的 → 消息中心」查看回复。</p>
  <button class="primary">提交给末末</button><p role="status"></p></form>`,
   );
   $("#feedback").onsubmit = async (e) => {
@@ -45,8 +46,12 @@ export function feedback() {
         body: JSON.stringify(data),
         redirect: "error",
       });
-      if (r.status !== 201 || !(await r.json()).ok) throw Error("未确认送达，请保留内容并稍后再试。");
-      if (f.isConnected) modal("米悠收到了", "反馈已提交，谢谢你。");
+      const receipt = r.status === 201 && await r.json();
+      if (!receipt.ok) throw Error("未确认送达，请保留内容并稍后再试。");
+      const saved = saveTicket(receipt.ticket);
+      if (f.isConnected) modal("米悠收到了", saved
+        ? "反馈已提交。请用同一浏览器打开本站，在「我的 → 消息中心」查看末末的回复。清除网站数据会丢失收信凭据。"
+        : "反馈已提交，但浏览器未能保存收信凭据，无法接收这条反馈的回复。");
     } catch (e) {
       msg.textContent = e.message;
     } finally {

@@ -571,3 +571,27 @@ h3 {
     margin-top: 12px;
   }
 }
+#newMail {
+  width: 100%;
+  background: #e1eeff;
+  color: #214e99;
+  border-radius: 12px;
+  font-size: 14px;
+  margin-top: 8px;
+}
+.unread {
+  background: #3865be;
+  color: white;
+  padding: 2px 7px;
+  border-radius: 8px;
+  font-size: 12px;
+  margin-left: 6px;
+}
+#broadcast, .replyPanel {
+  margin: 12px 0;
+  background: #f6f9ff;
+  padding: 12px;
+  border-radius: 14px;
+}
+#broadcast { background: #fff6e9 }
+#list summary p, #list button { overflow-wrap: anywhere }

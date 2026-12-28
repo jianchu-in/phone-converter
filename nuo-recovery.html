@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>糯叽机 JSON 恢复 · yumo站</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#193559;background:linear-gradient(160deg,#dceeff,#f5f9ff 390px);min-height:100vh;font:16px/1.65 system-ui,"Microsoft YaHei",sans-serif;accent-color:#3061bc}
+main{max-width:660px;margin:auto;padding:36px 18px}
+header{display:flex;align-items:center;justify-content:space-between;color:#375d8e;font-size:14px}
+header strong{font-family:Georgia,serif;font-size:24px;color:#1d467e}
+h1{margin:22px 0 6px;font-size:clamp(26px,6vw,36px);letter-spacing:.02em}
+h1 span{font-weight:400;color:#5084ca}
+h2{font-size:18px;margin:0 0 10px}
+p{margin:6px 0 12px;color:#4c6380}
+section{background:white;border:1px solid #d7e6fa;border-radius:20px;padding:20px;margin:16px 0;box-shadow:0 5px 22px #325fa008}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+button,a{background:#ecf3ff;color:#244f97;text-align:center;padding:11px 15px;border:none;border-radius:13px;font:inherit;font-weight:600;cursor:pointer;text-decoration:none;flex:auto}
+.primary{background:#315fb4;color:white}
+button:disabled{opacity:.52;cursor:wait}
+summary{cursor:pointer;color:#305f9d;font-weight:500}
+small,details,footer{font-size:14px;color:#4c6380}
+label{display:block;margin:8px 0}
+pre,#status{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}
+pre{padding:12px;background:#f1f6ff;border-radius:10px}
+progress{width:100%}
+#error{color:#993c1d}
+#stats{font-size:18px;font-weight:bold}
+#check{padding:10px 13px;background:#fff6e6;border-radius:12px;color:#805022;font-size:14px;white-space:pre-wrap}
+details{margin-top:16px}
+footer{text-align:center}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+<header><strong><a style="padding:0;background:none;color:inherit" href="./" aria-label="返回 yumo站">‹ yumo站</a></strong>仅在本机处理 · 文件不会上传</header>
+<h1>糯叽机 <span>→</span> Float</h1>
+<p>从 GitHub 下载的 JSON 恢复资料。先试读，再决定是否生成 Float 备份。</p>
+<section>
+<h2>1　选取原始 JSON</h2>
+<p>请保留原目录和文件名，只选同一账号、同一次备份。不要重新压缩。文件较多时，建议在电脑上用 Chrome 或 Edge 打开。</p>
+<input id="folder" type="file" webkitdirectory multiple hidden>
+<input id="files" type="file" accept=".json" multiple hidden>
+<div class="actions"><button id="chooseFolder" class="primary">选择备份文件夹</button><button id="chooseFiles">多选 JSON 文件</button></div>
+<p id="selection"></p>
+<progress hidden max="100"></progress>
+<div id="status" role="status"></div>
+<div id="error" role="alert"></div>
+<details id="support" hidden>
+<summary>查看可反馈给站长的结构摘要</summary>
+<p>只含文件数量和预设的结构标签。若识别有误，请复制下方摘要，不要发送原文件、角色名、聊天内容、密钥或仓库地址。</p>
+<pre id="summary"></pre>
+<button id="copy">复制结构摘要</button>
+</details>
+</section>
+<section id="review" hidden>
+<h2>2　核对识别结果</h2>
+<div id="stats"></div>
+<p id="names"></p>
+<p id="check"></p>
+<label><input type="checkbox" id="light" checked> 轻量搬家，保留头像，去掉聊天和动态图片</label>
+<small>仅尝试恢复能识别的 v5 数据表。剧情转入剧情模块，不迁移 API 方案、论坛、音视频原件及壁纸。</small>
+<div class="actions"><button id="convert" class="primary">生成 Float 备份</button></div>
+</section>
+<section id="result" hidden>
+<h2>3　保存并试导</h2>
+<p>请先备份 Float 现有数据。恢复可能覆盖原内容，请在空白环境中试导 ZIP，核对角色、聊天归属、时间和记忆。</p>
+<div class="actions"><a id="save" class="primary">下载 Float ZIP</a></div>
+<details><summary>查看转换报告</summary><pre id="report"></pre></details>
+</section>
+<footer>请始终保留原始文件。没有识别到数据，也不代表数据已经丢失。</footer>
+</main>
+<script type="module" src="./nuo-recovery.js"></script>
+</body>
+</html>

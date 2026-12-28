@@ -1,8 +1,9 @@
-import { $, esc, opt, modal, close, about, localTask, entry } from "./ui.js?v=21";
-import { apps, targets } from "./transfer.mjs?v=21";
-import { guide, assistant, mapping, formats } from "./guide.js?v=21";
+import { $, esc, opt, modal, close, about, localTask, entry } from "./ui.js?v=22";
+import { apps, targets } from "./transfer.mjs?v=22";
+import { guide, assistant, mapping, formats } from "./guide.js?v=23";
 import { historyNote } from "./float-history.mjs?v=21";
-import { mine } from "./mine.js";
+import { mine } from "./mine.js?v=23";
+import { initInbox } from "./inbox.js";
 let from = "float",
   to = "sully",
   mode = "normal",
@@ -93,6 +94,7 @@ function render() {
   )
     .map((v) => opt(...v))
     .join("");
+  $("#nuoRecovery").hidden = from !== "nuo";
   $("#forumRow").hidden = from !== "nuo" || to !== "float";
   $("#cleanRow").hidden = ![from, to].some((a) => ["nuo", "ephone"].includes(a));
   fileInfo();
@@ -327,6 +329,7 @@ async function navigate(tab) {
 }
 document.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => navigate(b.dataset.tab)));
 render();
+initInbox();
 setMode("normal");
 try {
   if (localStorage.getItem("yumo.read") !== "2") about(true);
